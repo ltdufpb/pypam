@@ -14,7 +14,7 @@ You need Linux with `podman`, `python3-venv` and `make`, and the visualizer clon
 
 ```bash
 make setup   # Python packages, and the Podman socket of your user
-make image   # the images that run the programs: about 1.1 GB, a few minutes
+make image   # the images that run the programs: about 900 MB, a few minutes
 echo 'admin:choose_a_password' | .venv/bin/python hash_passwords.py > admin.txt
 echo 'student:choose_a_password' | .venv/bin/python hash_passwords.py > students.txt
 make run     # http://localhost:8000
@@ -60,7 +60,7 @@ sudo loginctl enable-linger pypam                   # keeps its Podman available
 `unattended-upgrades` installs security updates. They matter because containers share the kernel of the server.
 
 #### Disk
-The images take about 1.1 GB, and rebuilding needs space for two of them, plus temporary files. If `/home` is small, keep them in another volume. For example, in a server that does not use Docker anymore, its volume can be reused. **Check its content first**, with the first line below.
+The images take about 900 MB, and rebuilding needs space for two of them, plus temporary files. If `/home` is small, keep them in another volume. For example, in a server that does not use Docker anymore, its volume can be reused. **Check its content first**, with the first line below.
 ```bash
 systemctl is-active docker; sudo ls -la /var/lib/docker; df -h /var/lib/docker   # only look
 sudo install -d -o pypam -g pypam -m 700 /var/lib/docker/pypam /var/lib/docker/pypam/tmp
