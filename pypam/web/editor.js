@@ -53,22 +53,33 @@ function insertTab(view) {
     return true;
 }
 
-editor = new CM.EditorView({
-    parent: document.getElementById("editor-container"),
-    extensions: [
-        CM.lineNumbers(),
-        CM.history(),
-        CM.drawSelection(),
-        CM.indentOnInput(),
-        CM.bracketMatching(),
-        CM.python(),
-        CM.indentUnit.of("    "),
-        CM.EditorState.tabSize.of(4),
-        // Backspace deletes one character, also inside indentation
-        CM.keymap.of([{key: "Tab", run: insertTab}, {key: "Backspace", run: CM.deleteCharBackwardStrict}, ...CM.defaultKeymap, ...CM.historyKeymap]),
-        CM.syntaxHighlighting(highlight),
-        builtins,
-        theme,
-        CM.EditorView.contentAttributes.of({autocapitalize: "off", autocorrect: "off", spellcheck: "false"})
-    ]
-});
+const extensions = [
+    CM.lineNumbers(),
+    CM.history(),
+    CM.drawSelection(),
+    CM.indentOnInput(),
+    CM.bracketMatching(),
+    CM.python(),
+    CM.indentUnit.of("    "),
+    CM.EditorState.tabSize.of(4),
+    // Backspace deletes one character, also inside indentation
+    CM.keymap.of([{key: "Tab", run: insertTab}, {key: "Backspace", run: CM.deleteCharBackwardStrict}, ...CM.defaultKeymap, ...CM.historyKeymap]),
+    CM.syntaxHighlighting(highlight),
+    builtins,
+    theme,
+    CM.EditorView.contentAttributes.of({autocapitalize: "off", autocorrect: "off", spellcheck: "false"}),
+    CM.EditorView.updateListener.of((update) => { if (update.docChanged) scheduleSave(); }),
+];
+
+const editor = new CM.EditorView({parent: byId("editor-container"), extensions});
+
+// Shows another file, whose history of changes starts empty
+function setEditorText(text) {
+    editor.setState(CM.EditorState.create({doc: text, extensions}));
+}
+
+function clearEditor() {
+    if (confirm("Deseja realmente limpar todo o código?")) {
+        editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: ""}});
+    }
+}
