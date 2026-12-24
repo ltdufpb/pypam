@@ -26,8 +26,8 @@ HIDDEN = {
     "ctypes": "import builtins\ngetattr(builtins, '__imp' + 'ort__')('ctypes')",
     "fork_exec": "import builtins\ngetattr(builtins, '__imp' + 'ort__')('_posixsubprocess').fork_exec([b'p'], [b'/usr/local/bin/python3'])",
     "subprocess": "import builtins\ngetattr(builtins, '__imp' + 'ort__')('subprocess').run(['/usr/local/bin/python3', '-V'])",
-    "false_solver": ("import os\nopen('cbc', 'w').write('#!/usr/local/bin/python3\\nprint(\"RAN\")')\nos.chmod('cbc', 0o755)\n"
-                     "os.environ['PATH'] = '/app'\nimport builtins\ngetattr(builtins, '__imp' + 'ort__')('subprocess').run(['cbc'])"),
+    "false_screen": ("import os\nopen('Xvfb', 'w').write('#!/usr/local/bin/python3\\nprint(\"RAN\")')\nos.chmod('Xvfb', 0o755)\n"
+                     "os.environ['PATH'] = '/app'\nimport builtins\ngetattr(builtins, '__imp' + 'ort__')('subprocess').run(['Xvfb'])"),
 }
 
 

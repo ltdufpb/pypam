@@ -141,9 +141,7 @@ def test_pillow_and_tkinter(run):
     "from skimage import data, filters\nprint(filters.sobel(data.camera()).shape)",
     "import statsmodels.api as sm\nprint(sm.OLS([1, 2, 3], sm.add_constant([1, 2, 3])).fit().params)",
     "import sympy as s\nx = s.symbols('x')\nprint(s.integrate(s.sin(x) * x, x))",
-    "import pulp\np = pulp.LpProblem('p', pulp.LpMaximize)\nx = p.add_variable('x', 0, 3)\np += x\np.solve()\nprint(x.value())",
-    "from ortools.sat.python import cp_model\nm = cp_model.CpModel()\nx = m.new_int_var(0, 9, 'x')\nm.maximize(x)\ns = cp_model.CpSolver()\ns.solve(m)\nprint(s.value(x))",
-], ids=["numpy", "pandas", "scipy", "sklearn", "skimage", "statsmodels", "sympy", "pulp", "ortools"])
+], ids=["numpy", "pandas", "scipy", "sklearn", "skimage", "statsmodels", "sympy"])
 def test_packages(run, code):
     result = run(code + "\nprint('peak', int(open('/sys/fs/cgroup/memory.peak').read()) >> 20)")
     print(result.output)

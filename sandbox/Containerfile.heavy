@@ -1,11 +1,11 @@
 # For programs that use scientific packages, matplotlib or turtle.
 # Python packages go in requirements.txt. Afterwards, run `make image`.
 FROM docker.io/library/python:3.13-slim
-# A virtual screen and the windows of tkinter and turtle; the CBC and GLPK solvers, for PuLP.
+# A virtual screen and the windows of tkinter and turtle.
 # Xvfb brings the drivers of 3D cards, 190 MB that nothing here uses: they are removed in the
 # same step, or they would stay in the image. check-heavy.py proves that turtle still draws.
 RUN apt-get update -qq \
- && apt-get install -y -qq --no-install-recommends xvfb libtk8.6 coinor-cbc glpk-utils \
+ && apt-get install -y -qq --no-install-recommends xvfb libtk8.6 \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man \
  && cd /usr/lib/x86_64-linux-gnu && rm -rf libLLVM* libgallium* libz3* dri
 COPY requirements.txt /tmp/requirements.txt

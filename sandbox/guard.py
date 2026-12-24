@@ -16,8 +16,8 @@ def install(*folders):
     folders = tuple(join(folder, "") for folder in folders)
 
     def allowed(program):
-        # The solvers used by PuLP and the virtual screen of turtle.
-        return program in ("/usr/bin/cbc", "/usr/bin/glpsol", "/usr/bin/Xvfb")
+        # Only the virtual screen of turtle and tkinter.
+        return program == "/usr/bin/Xvfb"
 
     def from_student():
         """Whether the student's code asked for it, and not a package."""
@@ -39,8 +39,8 @@ def install(*folders):
             refuse()
         elif event == "subprocess.Popen":
             program = arguments[0]
-            # PuLP gives only the name. fork_exec, below, checks where it is found.
-            if program not in ("cbc", "glpsol", "Xvfb") and not allowed(program):
+            # The visualizer gives only the name. fork_exec, below, checks where it is found.
+            if program != "Xvfb" and not allowed(program):
                 refuse()
         elif event == "os.posix_spawn":
             if not allowed(os.fspath(arguments[0])):

@@ -3,7 +3,7 @@
 A secure, web-based Python environment for students to write and execute code, made first for phones.
 
 - **Programs run in rootless Podman containers**: no Docker, no root.
-- **Scientific packages**: NumPy, SciPy, pandas, scikit-learn, scikit-image, statsmodels, SymPy, matplotlib, Pillow, PuLP (CBC, GLPK, HiGHS and SCIP solvers) and OR-Tools.
+- **Scientific packages**: NumPy, SciPy, pandas, scikit-learn, scikit-image, statsmodels, SymPy, matplotlib and Pillow.
 - **Pictures** from matplotlib, turtle, Pillow and tkinter appear below the terminal while the program runs.
 - **Files stay on the student's device**, in the browser. Programs can open and save them. The server keeps nothing.
 - **Step-by-step view** of the last execution, with the same inputs, by [python-program-visualizer](../python-program-visualizer).
@@ -14,7 +14,7 @@ You need Linux with `podman`, `python3-venv` and `make`, and the visualizer clon
 
 ```bash
 make setup   # Python packages, and the Podman socket of your user
-make image   # the images that run the programs: about 900 MB, a few minutes
+make image   # the images that run the programs: about 700 MB, a few minutes
 echo 'admin:choose_a_password' | .venv/bin/python hash_passwords.py > admin.txt
 echo 'student:choose_a_password' | .venv/bin/python hash_passwords.py > students.txt
 make run     # http://localhost:8000
@@ -26,7 +26,7 @@ make test    # all the tests
 1. Write the package and its version in `sandbox/requirements.txt`.
 2. Run `make image`.
 
-The new image replaces the one in use only if every package can be imported and every solver gives the right answer. PyPAM does not need to restart. Only packages with ready-made wheels are accepted, because the image has no compiler. If a package needs a system library, add it to `sandbox/Containerfile.heavy`.
+The new image replaces the one in use only if every package can be imported and turtle still draws. PyPAM does not need to restart. Only packages with ready-made wheels are accepted, because the image has no compiler. If a package needs a system library, add it to `sandbox/Containerfile.heavy`.
 
 ## 🗂️ Organization
 
@@ -60,7 +60,7 @@ sudo loginctl enable-linger pypam                   # keeps its Podman available
 `unattended-upgrades` installs security updates. They matter because containers share the kernel of the server.
 
 #### Disk
-The images take about 900 MB, and rebuilding needs space for two of them, plus temporary files. If `/home` is small, keep them in another volume. For example, in a server that does not use Docker anymore, its volume can be reused. **Check its content first**, with the first line below.
+The images take about 700 MB, and rebuilding needs space for two of them, plus temporary files. If `/home` is small, keep them in another volume. For example, in a server that does not use Docker anymore, its volume can be reused. **Check its content first**, with the first line below.
 ```bash
 systemctl is-active docker; sudo ls -la /var/lib/docker; df -h /var/lib/docker   # only look
 sudo install -d -o pypam -g pypam -m 700 /var/lib/docker/pypam /var/lib/docker/pypam/tmp

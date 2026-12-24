@@ -33,7 +33,7 @@ def test_the_light_image_is_the_usual_one():
 
 
 @pytest.mark.parametrize("code", ["import numpy as np", "import matplotlib.pyplot as plt", "from sklearn import svm", "import turtle",
-                                  "from PIL import Image", "def f():\n    import pulp"])
+                                  "from PIL import Image", "def f():\n    import sympy"])
 def test_packages_need_the_heavy_image(code):
     assert image(code) is config.HEAVY
 
