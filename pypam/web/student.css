@@ -21,6 +21,8 @@
 #picture { flex:1;min-height:0;max-width:100%;object-fit:contain;cursor:zoom-in; }
 #picture-count { font-size:13px;color:var(--secondary-text);padding-top:4px; }
 #viewer { position:fixed;inset:0;z-index:30;background:#fff;overflow:auto;display:flex;cursor:zoom-out; }
+#pictures, #viewer { touch-action:pan-y pinch-zoom; }
+#viewer.zoomed { touch-action:auto; }
 #viewer img { margin:auto;max-width:100%; }
 
 #replay-host { --viz-text:system-ui,-apple-system,sans-serif;flex:1;min-height:0;overflow:auto;padding:10px;background:#fff; }
