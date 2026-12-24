@@ -50,10 +50,9 @@ termInput.onkeydown = (event) => {
 
 async function start() {
     const name = current, code = editor.state.doc.toString();
-    await saveCurrent();
-    navigator.storage?.persist?.();     // asks the browser not to erase the files
-    const files = (await listFiles()).filter((file) => file.name !== name).map((file) => ({name: file.name, d: toBase64(file.data)}));
-    lastRun = {name, code, files, inputs: [], seed: null, output: null};
+    // First of all, while the browser still knows that the student touched the button: iPhones
+    // open the keyboard only then
+    leave();
     document.querySelectorAll(".run-name").forEach((label) => label.textContent = name);
     termText.data = "";
     term.replaceChildren(termText, cursor);
@@ -62,6 +61,12 @@ async function start() {
     resetTermInput();
     showView("terminal-view");
     termInput.focus();
+
+    await saveCurrent();
+    navigator.storage?.persist?.();     // asks the browser not to erase the files
+    const files = (await listFiles()).filter((file) => file.name !== name).map((file) => ({name: file.name, d: toBase64(file.data)}));
+    if (byId("terminal-view").style.display === "none") return;     // the student has already gone back
+    lastRun = {name, code, files, inputs: [], seed: null, output: null};
 
     const socket = ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws`);
     let ended = false;

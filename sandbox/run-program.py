@@ -98,6 +98,7 @@ def main():
         source = file.read()
     module = types.ModuleType("__main__")
     module.__file__ = path
+    module.__cached__ = None
     module.__builtins__ = builtins
     sys.modules["__main__"] = module
     sys.argv = [path]
@@ -109,8 +110,10 @@ def main():
     random.seed(request["seed"])
     guard.install(FOLDER)
     signal.signal(signal.SIGINT, signal.default_int_handler)
+    # This script already uses two of the levels of recursion.
+    sys.setrecursionlimit(sys.getrecursionlimit() + 2)
     try:
-        exec(compile(source, path, "exec"), module.__dict__)
+        exec(compile(source, path, "exec", dont_inherit=True), module.__dict__)
     except SystemExit:
         raise
     except KeyboardInterrupt as error:

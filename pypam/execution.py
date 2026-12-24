@@ -26,12 +26,14 @@ from functools import cache, partial
 from pathlib import Path
 
 import docker
+from fastapi import WebSocketDisconnect
 from python_program_visualizer import RECORDER
 
 from . import config, safety
 
 logger = logging.getLogger("pypam")
-LABEL = "pypam"
+# Another PyPAM of the same user, such as one being tested, has other containers.
+LABEL = {"pypam": str(config.DATA)}
 # Waiting for a container and reading its terminal block a thread each.
 threads = ThreadPoolExecutor(max_workers=4 * config.MAX_CONCURRENT_USERS + 4, thread_name_prefix="podman")
 
@@ -62,7 +64,7 @@ def prepare():
     client.images.get(config.LIGHT.name)
     if safety.heavy_modules() is None:
         logger.warning("The heavy image was not built: programs run only with the standard library")
-    for container in client.containers.list(all=True, filters={"label": LABEL}):
+    for container in client.containers.list(all=True, filters={"label": [f"{name}={value}" for name, value in LABEL.items()]}):
         container.remove(force=True)
 
 
@@ -77,7 +79,7 @@ def create(image, memory, script, folder, terminal, environment):
     return podman().containers.create(
         image.name,
         command=["python3", "-u", f"/sandbox/{script}"],
-        labels=[LABEL],
+        labels=LABEL,
         working_dir="/app",
         stdin_open=terminal,
         tty=terminal,
@@ -97,6 +99,7 @@ def create(image, memory, script, folder, terminal, environment):
             "PYTHON_COLORS": "0",
             "PYTHONDONTWRITEBYTECODE": "1",
             "HOME": "/tmp",
+            "TERM": "dumb",     # help() prints the text, instead of starting another program
             "MPLCONFIGDIR": "/tmp/matplotlib",
             # One thread for each student's calculations.
             "OPENBLAS_NUM_THREADS": "1",
@@ -164,6 +167,11 @@ class Slot:
         self.username, self.taken = username, False
 
     async def __aenter__(self):
+        # Who goes back and runs again waits for the end of the previous execution.
+        for _ in range(30):
+            if self.username not in active_users:
+                break
+            await asyncio.sleep(0.1)
         if self.username in active_users:
             raise Refused("[Access Denied] User already active.")
         if slots.locked():
@@ -256,6 +264,14 @@ class ChannelServer:
 # --- RUN ---
 
 
+async def tell(ws, message):
+    """Sends a message to the browser, if the student is still there."""
+    try:
+        await ws.send_json(message)
+    except (RuntimeError, WebSocketDisconnect):
+        pass
+
+
 async def run(ws, username, data):
     """Runs a program with the browser as its terminal. Returns nothing: it sends everything."""
     log = {"extra": {"user": username}}
@@ -265,13 +281,13 @@ async def run(ws, username, data):
 
     async def receive(kind, message, content):
         if kind == "input" and isinstance(message.get("line"), str):
-            await ws.send_json({"t": "input", "d": message["line"]})
+            await tell(ws, {"t": "input", "d": message["line"]})
         elif kind == "picture":
-            await ws.send_json({"t": "pic", "d": base64.b64encode(content).decode()})
+            await tell(ws, {"t": "pic", "d": base64.b64encode(content).decode()})
         elif kind == "file":
             if not valid_name(message.get("name")):
                 raise BadMessage("name of file")
-            await ws.send_json({"t": "file", "name": message["name"], "d": base64.b64encode(content).decode()})
+            await tell(ws, {"t": "file", "name": message["name"], "d": base64.b64encode(content).decode()})
 
     limits = {"input": (10_000, 0, 0), "picture": (config.MAX_PICTURES + 1, config.MAX_PICTURE_BYTES, 40 * 2**20),
               "file": (config.MAX_FILES, 10 * 2**20, 10 * 2**20)}
@@ -284,7 +300,7 @@ async def run(ws, username, data):
                 create, request.image, request.image.run_memory, "run-program.py", channel.folder, True,
                 {"PYTHONHASHSEED": str(seed), "MPLBACKEND": "module://live_window"})
             # The replay repeats the same random numbers and the same order of sets.
-            await ws.send_json({"t": "start", "seed": seed})
+            await tell(ws, {"t": "start", "seed": seed})
             # Connected before it starts, not to lose the first characters.
             terminal = await in_thread(container.attach_socket,
                                        params={"stdin": 1, "stdout": 1, "stderr": 1, "stream": 1})
@@ -318,9 +334,9 @@ async def run(ws, username, data):
             else:
                 message = ""
             if message:
-                await ws.send_json({"t": "out", "d": f"\n{message}\n"})
+                await tell(ws, {"t": "out", "d": f"\n{message}\n"})
             logger.info(f"Execution finished for {username} (Exit Code: {code})", **log)
-            await ws.send_json({"t": "end", "c": code})
+            await tell(ws, {"t": "end", "c": code})
         finally:
             for task in (output, typing):
                 if task:
@@ -335,7 +351,7 @@ async def forward_output(ws, terminal):
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     while data := await in_thread(terminal.read, 4096):
         if text := decoder.decode(data):
-            await ws.send_json({"t": "out", "d": text})
+            await tell(ws, {"t": "out", "d": text})
 
 
 async def forward_typing(ws, terminal):
