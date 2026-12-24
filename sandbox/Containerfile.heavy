@@ -1,0 +1,19 @@
+# For programs that use scientific packages, matplotlib or turtle.
+# Python packages go in requirements.txt. Afterwards, run `make image`.
+FROM docker.io/library/python:3.13-slim
+# A virtual screen and the windows of tkinter and turtle; the CBC and GLPK solvers, for PuLP.
+RUN apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends xvfb libtk8.6 coinor-cbc glpk-utils \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/requirements.txt
+# Only ready-made packages: there is no compiler. Their own tests are not needed.
+RUN pip install --no-cache-dir --root-user-action=ignore --only-binary :all: -r /tmp/requirements.txt \
+ && rm /tmp/requirements.txt \
+ && cd /usr/local/lib/python3.13/site-packages \
+ && for package in scipy pandas sklearn skimage statsmodels sympy matplotlib networkx; do \
+      find "$package" -type d -name tests -prune -exec rm -rf {} +; done
+# matplotlib looks for fonts the first time, which is slow: keep the result in the image.
+RUN MPLCONFIGDIR=/opt/matplotlib python -c "import matplotlib.font_manager" \
+ && chmod -R a+rX /opt/matplotlib \
+ && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+USER 65534:65534

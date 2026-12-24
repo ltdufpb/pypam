@@ -1,0 +1,5 @@
+# For programs that use only the standard library, which is most of the course.
+FROM docker.io/library/python:3.13-alpine
+# Nothing here needs a shell or the system tools, so programs do not find them.
+RUN ["python3", "-c", "import os\nfor folder in ('/bin', '/sbin', '/usr/bin', '/usr/sbin'):\n    for item in list(os.scandir(folder)):\n        if item.is_symlink() and 'busybox' in os.readlink(item.path): os.remove(item.path)\nfor path in ('/bin/busybox', '/sbin/apk'):\n    if os.path.exists(path): os.remove(path)"]
+USER 65534:65534
