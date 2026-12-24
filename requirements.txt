@@ -13,4 +13,4 @@ itsdangerous
 cachetools
 # Records and shows the steps of a program. Before deploying, change it to a tag of its repository.
 #-e ../python-program-visualizer
-python-program-visualizer @ git+https://github.com/ltdufpb/python-program-visualizer@v1.1.0
+python-program-visualizer @ git+https://github.com/ltdufpb/python-program-visualizer@v1.2.0
