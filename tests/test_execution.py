@@ -1,7 +1,9 @@
 """Programs that run normally: terminal, files and pictures."""
 
 import base64
+import gc
 import os
+import sys
 import tempfile
 import time
 
@@ -67,6 +69,21 @@ def test_nothing_is_left_behind(student, run, monkeypatch):
                 break
             time.sleep(0.1)
         assert left == ([], [])
+
+
+def test_connections_are_closed_without_errors(student, run, monkeypatch):
+    """Errors when Python closes something by itself do not stop anything, but fill the log."""
+    errors = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda error: errors.append(repr(error.exc_value)))
+    for _ in range(3):
+        run("print(1)")
+    with student.websocket_connect("/ws") as ws:            # the student leaves in the middle
+        ws.send_json({"code": "input('?')"})
+        while "?" not in ws.receive_json().get("d", ""):
+            pass
+    run("print(1)")
+    gc.collect()
+    assert errors == []
 
 
 def test_control_c(run):

@@ -299,7 +299,7 @@ async def run(ws, username, data):
     limits = {"input": (10_000, 0, 0), "picture": (config.MAX_PICTURES + 1, config.MAX_PICTURE_BYTES, 40 * 2**20),
               "file": (config.MAX_FILES, 10 * 2**20, 10 * 2**20)}
     orders = {"seed": seed, "interval": config.PICTURE_INTERVAL, "most": config.MAX_PICTURES}
-    container = output = typing = ended = None
+    container = terminal = output = typing = ended = None
     async with ChannelServer(request, orders, limits, receive) as channel:
         try:
             logger.info(f"Spawning container for {username}", **log)
@@ -349,7 +349,7 @@ async def run(ws, username, data):
                 if task:
                     task.cancel()
             if container:
-                await asyncio.shield(remove(container))
+                await asyncio.shield(remove(container, terminal))
             if ended:
                 await asyncio.wait({ended}, timeout=5)
 
@@ -385,7 +385,7 @@ async def stop(container, channel):
         pass        # it has already ended
 
 
-async def remove(container):
+async def remove(container, terminal=None):
     # Killed first: the removal alone waits 10 s for a program that ignores the request to stop.
     try:
         await in_thread(container.kill)
@@ -397,6 +397,9 @@ async def remove(container):
         pass
     except Exception as error:
         logger.error(f"Failed to remove container: {error}")
+    if terminal:
+        # Left to Python, the connection is closed in the wrong order, with an error in the log.
+        terminal._response.close()
 
 
 # --- REPLAY ---
