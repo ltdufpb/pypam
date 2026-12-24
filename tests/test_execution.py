@@ -1,10 +1,13 @@
 """Programs that run normally: terminal, files and pictures."""
 
 import base64
+import os
+import tempfile
+import time
 
 import pytest
 
-from pypam import config
+from pypam import config, execution
 
 
 def file(name, text):
@@ -45,6 +48,25 @@ def test_errors_show_only_the_code_of_the_student(run):
 @pytest.mark.parametrize("code, expected", [("import sys\nsys.exit(3)", 3), ("raise SystemExit", 0), ("import os\nos._exit(4)", 4)])
 def test_exit_codes(run, code, expected):
     assert run(code).code == expected
+
+
+def test_nothing_is_left_behind(student, run, monkeypatch):
+    with tempfile.TemporaryDirectory(prefix="pypam_tests_") as folder:
+        monkeypatch.setattr(tempfile, "tempdir", folder)
+        for _ in range(3):
+            run("print(1)")
+        with student.websocket_connect("/ws") as ws:        # the student leaves in the middle
+            ws.send_json({"code": "input('?')"})
+            while "?" not in ws.receive_json().get("d", ""):
+                pass
+        run("print(1)")         # waits for the end of the previous one
+        label = [f"{name}={value}" for name, value in execution.LABEL.items()]
+        for _ in range(50):     # the removal ends a little after the program
+            left = os.listdir(folder), execution.podman().containers.list(all=True, filters={"label": label}, sparse=True)
+            if left == ([], []):
+                break
+            time.sleep(0.1)
+        assert left == ([], [])
 
 
 def test_control_c(run):

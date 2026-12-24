@@ -67,8 +67,11 @@ def prepare():
             raise RuntimeError(f"The containers cannot read {script}. Run: chmod -R o+rX {script.parent}")
     if safety.heavy_modules() is None:
         logger.warning("The heavy image was not built: programs run only with the standard library")
-    for container in client.containers.list(all=True, filters={"label": [f"{name}={value}" for name, value in LABEL.items()]}):
-        container.remove(force=True)
+    for container in client.containers.list(all=True, filters={"label": [f"{name}={value}" for name, value in LABEL.items()]}, sparse=True):
+        try:
+            container.remove(force=True)
+        except docker.errors.APIError as error:
+            logger.warning(f"Could not remove an old container: {error}")
 
 
 async def in_thread(function, *arguments, **options):
@@ -218,7 +221,8 @@ class ChannelServer:
 
     async def __aexit__(self, *_):
         self.server.close()
-        await in_thread(shutil.rmtree, self.outer, ignore_errors=True)
+        # Not in a thread: when the student leaves, whatever waits here may be cancelled.
+        shutil.rmtree(self.outer, ignore_errors=True)
 
     async def talk(self, reader, writer):
         if self.connected:      # only the first connection, made before the student's code

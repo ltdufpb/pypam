@@ -1,4 +1,6 @@
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -8,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # Before importing pypam: the tests never touch the real credential files.
 os.environ["PYPAM_DATA"] = tempfile.mkdtemp(prefix="pypam_tests_")
+atexit.register(shutil.rmtree, os.environ["PYPAM_DATA"], ignore_errors=True)
 
 from fastapi.testclient import TestClient
 
