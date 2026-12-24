@@ -15,6 +15,7 @@
 .footer .btn { flex:1;border-radius:0;margin:0;padding:16px;font-size:16px; }
 
 #pictures { flex:0 0 42%;min-height:0;display:flex;align-items:center;background:#fff;border-top:1px solid var(--border); }
+#pictures > .header-btn { font-size:22px; }
 #pictures figure { flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;padding:6px 0; }
 #picture { flex:1;min-height:0;max-width:100%;object-fit:contain;cursor:zoom-in; }
 #picture-count { font-size:13px;color:var(--secondary-text);padding-top:4px; }
