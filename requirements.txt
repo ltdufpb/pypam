@@ -6,6 +6,7 @@ ruff
 pytest
 pytest-asyncio
 pytest-timeout
+pytest-xdist
 httpx
 argon2-cffi
 itsdangerous

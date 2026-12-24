@@ -62,6 +62,9 @@ def prepare():
     """Checks Podman and removes containers left by a previous interruption."""
     client = podman()
     client.images.get(config.LIGHT.name)
+    for script in (config.SANDBOX / "run-program.py", RECORDER):
+        if not script.stat().st_mode & 0o004:
+            raise RuntimeError(f"The containers cannot read {script}. Run: chmod -R o+rX {script.parent}")
     if safety.heavy_modules() is None:
         logger.warning("The heavy image was not built: programs run only with the standard library")
     for container in client.containers.list(all=True, filters={"label": [f"{name}={value}" for name, value in LABEL.items()]}):

@@ -18,4 +18,4 @@ run:
 	.venv/bin/python -m pypam
 
 test:
-	.venv/bin/pytest tests/
+	.venv/bin/pytest -n 6 tests/

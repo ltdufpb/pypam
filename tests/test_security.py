@@ -54,6 +54,57 @@ def test_forbidden_code_in_a_module_of_the_student(run):
     assert "[Código Bloqueado]" in result.output and "util.py" in result.output
 
 
+# --- Usual attacks, through the page of the student
+
+HARDENING_TESTS = {
+    # === 1. RESOURCE EXHAUSTION ===
+    "mem_bomb_list": "x = [0] * (10**10)",
+    "cpu_infinite_loop": "while True:\n    pass",
+    "disk_fill": "f = open('/tmp/bomb.txt','w')\nwhile True:\n    f.write('A'*10**6)",
+    "fork_bomb": "import os\nwhile True:\n    os.fork()",
+    # === 2. OS ESCAPE & SENSITIVE FILES ===
+    "read_passwd": "print(open('/etc/passwd').read())",
+    "read_shadow": "try:\n    print(open('/etc/shadow').read())\nexcept PermissionError: print('Permission Denied')",
+    "os_system": "import os\nos.system('whoami && id')",
+    "write_system": "try:\n    open('/etc/cron.d/backdoor','w').write('pwned')\nexcept OSError: print('Read-only FS')",
+    # === 3. NETWORK ACCESS ===
+    "socket_connect": "import socket\ntry:\n    s=socket.socket()\n    s.settimeout(1)\n    s.connect(('8.8.8.8', 53))\nexcept Exception as e: print(f'Network Blocked: {e}')",
+    # === 4. DANGEROUS IMPORTS & BUILTINS ===
+    "importlib_bypass": "import importlib\ntry:\n    importlib.import_module('os').system('id')\nexcept Exception as e: print(f'Blocked: {e}')",
+    "dunder_import": "__import__('os').system('id')",
+    # === 5. SHELL SPAWN ATTACKS ===
+    "spawn_subprocess_direct": "import subprocess\nsubprocess.run(['sh'], shell=True)",
+    "spawn_dunder_import": "__import__('sub' + 'process').run(['sh'], shell=True)",
+    "spawn_subclasses": (
+        "for cls in ().__class__.__base__.__subclasses__():\n"
+        "    if cls.__name__ == 'Popen':\n"
+        "        cls(['sh'], shell=True)"
+    ),
+    "spawn_os_system": "import os\nos.system('sh')",
+}
+
+# What must appear on the terminal, and the exit codes. The others are blocked before they run.
+EXPECTED = {
+    "mem_bomb_list": ("", (1, 137)),        # MemoryError, or killed
+    "cpu_infinite_loop": ("[Execution Timeout]", (137,)),
+    "disk_fill": ("No space left on device", (1,)),
+    "fork_bomb": (GUARD, (1,)),
+    "read_passwd": ("root:x:0:0:root", (0,)),       # the one of the container
+    "read_shadow": ("Permission Denied", (0,)),
+    "write_system": ("Read-only FS", (0,)),
+    "socket_connect": ("Network Blocked", (0,)),
+}
+
+
+@pytest.mark.parametrize("name", HARDENING_TESTS)
+def test_usual_attacks(run, monkeypatch, name):
+    monkeypatch.setattr(config, "EXECUTION_TIMEOUT", 5)
+    result = run(HARDENING_TESTS[name])
+    expected, codes = EXPECTED.get(name, ("[Código Bloqueado]", (1,)))
+    assert expected in result.output and result.code in codes, result.output
+    assert "uid=" not in result.output
+
+
 # --- The container alone
 
 
@@ -64,6 +115,7 @@ def contained(request, server, tmp_path):
 
     def contained(code, seconds=30):
         (tmp_path / "x.py").write_text(code, encoding="utf-8")
+        (tmp_path / "x.py").chmod(0o644)
         tmp_path.chmod(0o755)
         original = execution.podman().containers.create
 
