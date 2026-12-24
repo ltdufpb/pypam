@@ -1,0 +1,47 @@
+.app-header { padding:2px 8px;min-height:44px; }
+.header-actions { display:flex; }
+#file-button { min-width:0;justify-content:flex-start; }
+#file-button svg { flex:none; }
+#file-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+#editor-container { flex:1;overflow:hidden;background:#fff;position:relative; }
+#run { width:100%;border-radius:0;margin:0;padding:16px;font-size:16px; }
+#run:disabled { background:var(--secondary);color:var(--secondary-text);cursor:default; }
+
+#terminal { flex:1;min-height:0;padding:20px;font-family:"Fira Code",monospace;font-size:14px;line-height:1.6;color:#333;background:#f9fafb;white-space:pre-wrap;word-break:break-word;outline:none;overflow-y:auto; }
+#term-input { position:absolute;opacity:0;pointer-events:none;left:-9999px; }
+.cursor { display:inline-block;width:8px;height:1.2em;background:#333;vertical-align:middle;animation:b 1s step-end infinite; }
+@keyframes b { 50% { opacity:0 } }
+.footer { display:flex; }
+#replay:disabled { opacity:0.35;cursor:default; }
+.footer .btn { flex:1;border-radius:0;margin:0;padding:16px;font-size:16px; }
+
+#pictures { flex:0 0 42%;min-height:0;display:flex;align-items:center;background:#fff;border-top:1px solid var(--border); }
+#pictures > .header-btn { font-size:22px; }
+#pictures figure { flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;padding:6px 0; }
+#picture { flex:1;min-height:0;max-width:100%;object-fit:contain;cursor:zoom-in; }
+#picture-count { font-size:13px;color:var(--secondary-text);padding-top:4px; }
+#viewer { position:fixed;inset:0;z-index:30;background:#fff;overflow:auto;display:flex;cursor:zoom-out; }
+#pictures, #viewer { touch-action:pan-y pinch-zoom; }
+#viewer.zoomed { touch-action:auto; }
+#viewer img { margin:auto;max-width:100%; }
+
+#replay-host { --viz-text:system-ui,-apple-system,sans-serif;flex:1;min-height:0;overflow:auto;padding:10px;background:#fff; }
+/* Without the space that style.css gives to text fields, so that it reaches both ends. */
+#replay-host .viz-slider { margin:0 2px;padding:0;border:0; }
+.notice { background:#fff3cd;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.4; }
+
+#sheet { position:fixed;inset:0;z-index:20;background:rgba(0,0,0,0.4);display:flex;align-items:flex-end;justify-content:center; }
+#sheet-box { background:#fff;width:100%;max-width:560px;max-height:80%;display:flex;flex-direction:column;border-radius:16px 16px 0 0;padding:12px; }
+.sheet-actions { display:flex;gap:8px;align-items:center; }
+.sheet-actions .btn { flex:1;width:auto;margin:0;padding:12px 8px;font-size:15px; }
+#file-list { list-style:none;overflow-y:auto;margin:8px 0; }
+#file-list li { display:flex;align-items:center;border-bottom:1px solid var(--border); }
+#file-list .open { flex:1;min-width:0;justify-content:space-between;color:var(--text);font-weight:400;text-align:left; }
+#file-list .open span:first-child { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+#file-list .open span:last-child { flex:none;font-size:12px;color:var(--secondary-text); }
+#file-list .current .open { color:var(--primary);font-weight:700; }
+#sheet-note { font-size:13px;line-height:1.4;color:var(--secondary-text); }
+@media (min-width:800px) {
+    #sheet { align-items:center; }
+    #sheet-box { border-radius:16px; }
+}

@@ -1,16 +1,20 @@
 [Unit]
 Description=PyPAM - Online Python Editor
-After=network.target docker.service
-Requires=docker.service
+# The programs of the students run in the rootless Podman of the user 1001 below. Set the three
+# occurrences of 1001 to the number shown by: id -u pypam
+Wants=network-online.target
+Requires=user@1001.service
+After=network-online.target user@1001.service
 
 [Service]
 # Edit User, Group and the paths below: set them to the user that runs PyPAM
 # and to the directory where PyPAM is installed.
 Type=simple
-User=username
-Group=username
-WorkingDirectory=/home/username/pypam
-ExecStart=/home/username/pypam/.venv/bin/python pypam.py
+User=pypam
+Group=pypam
+WorkingDirectory=/home/pypam/pypam
+ExecStart=/home/pypam/pypam/.venv/bin/python -m pypam
+Environment=XDG_RUNTIME_DIR=/run/user/1001
 
 # Self-Healing: Restart within 5 seconds if the process dies
 Restart=always
@@ -20,10 +24,17 @@ RestartSec=5s
 StandardOutput=journal
 StandardError=journal
 
-# Ensure Python doesn't buffer logs
+# Only nginx, on the same machine, reaches PyPAM directly
+Environment=HOST=127.0.0.1
 Environment=PORT=8000
 Environment=HTTPS_ENABLED=true
 Environment=PYTHONUNBUFFERED=1
+
+# PyPAM itself does not need more than this. Do not add PrivateTmp: the containers receive
+# their communication folder through /tmp
+NoNewPrivileges=true
+ProtectSystem=full
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target
