@@ -283,6 +283,25 @@ async def run_code(ws: WebSocket):
             pass
 
 
+async def unless_gone(request, work):
+    """The result of some work, or None if the browser closes the connection, which cancels it."""
+
+    async def gone():
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    working, leaving = asyncio.ensure_future(work), asyncio.ensure_future(gone())
+    try:
+        await asyncio.wait({working, leaving}, return_when=asyncio.FIRST_COMPLETED)
+        if working.done():
+            return working.result()
+        working.cancel()
+        await asyncio.wait({working})
+        return None
+    finally:
+        leaving.cancel()
+
+
 @app.post("/replay")
 async def replay(request: Request):
     """Records a program that has just run, for the step-by-step view. Nothing is kept."""
@@ -295,9 +314,11 @@ async def replay(request: Request):
     try:
         async with execution.Slot(username):
             data = await request.json()
-            recording = await execution.record(username, data if isinstance(data, dict) else {})
+            recording = await unless_gone(request, execution.record(username, data if isinstance(data, dict) else {}))
     except (execution.Refused, ValueError) as reason:
         return JSONResponse({"msg": str(reason)}, status_code=400)
+    if recording is None:
+        return Response(status_code=499)        # nobody is going to read it
     return Response(recording, media_type="application/json")
 
 

@@ -1,10 +1,17 @@
 """The recording of a program that has just run."""
 
 import base64
+import os
+import tempfile
+import threading
+import time
 
+import httpx
 import pytest
+import uvicorn
 
-from pypam import config
+from pypam import config, execution
+from pypam.app import app
 
 
 @pytest.fixture
@@ -78,3 +85,35 @@ def test_slow_programs_are_refused(student, monkeypatch):
 def test_requests_have_a_limit(student):
     response = student.post("/replay", content=b" " * (config.MAX_REQUEST_BYTES + 1))
     assert response.status_code == 413
+
+
+@pytest.mark.parametrize("after", [0.05, 2])
+def test_leaving_cancels_the_recording(server, monkeypatch, after):
+    """With a real server, because the test client does not close connections."""
+    created = []
+    create = execution.create
+    monkeypatch.setattr(execution, "create", lambda *a, **o: created.append(create(*a, **o)) or created[-1])
+    real = uvicorn.Server(uvicorn.Config(app, port=0, lifespan="off", log_level="critical"))
+    thread = threading.Thread(target=real.run, daemon=True)
+    thread.start()
+    while not real.started:
+        time.sleep(0.05)
+    address = f"http://127.0.0.1:{real.servers[0].sockets[0].getsockname()[1]}"
+    try:
+        with tempfile.TemporaryDirectory(prefix="pypam_tests_") as folder, httpx.Client(base_url=address) as browser:
+            monkeypatch.setattr(tempfile, "tempdir", folder)
+            assert browser.post("/login", json={"username": "testuser", "password": "testpass"}).json()["success"]
+            with pytest.raises(httpx.ReadTimeout):
+                browser.post("/replay", json={"code": "import time\ntime.sleep(60)", "seed": 1}, timeout=httpx.Timeout(5, read=after))
+            for _ in range(100):
+                if not execution.active_users:
+                    break
+                time.sleep(0.1)
+            assert not execution.active_users and os.listdir(folder) == []
+            for container in created:
+                with pytest.raises(execution.docker.errors.NotFound):
+                    container.reload()
+            assert browser.post("/replay", json={"code": "print(1)", "seed": 1}, timeout=20).status_code == 200
+    finally:
+        real.should_exit = True
+        thread.join(5)

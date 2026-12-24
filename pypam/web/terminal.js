@@ -57,7 +57,8 @@ async function start() {
     termText.data = "";
     term.replaceChildren(termText, cursor);
     clearPictures();
-    byId("replay").hidden = true;
+    byId("replay").disabled = true;
+    discardReplay();
     resetTermInput();
     showView("terminal-view");
     termInput.focus();
@@ -90,7 +91,7 @@ async function start() {
             lastRun.output = termText.data;
             write(`\n\n[Status: ${message.c}]`);
             cursor.remove();
-            byId("replay").hidden = lastRun.seed === null;
+            byId("replay").disabled = lastRun.seed === null;
             termInput.blur();
             socket.close();
         }
@@ -124,6 +125,7 @@ function leave() {
 
 function back() {
     leave();
+    discardReplay();
     clearPictures();
     showView("editor-view");
 }

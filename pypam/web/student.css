@@ -12,6 +12,7 @@
 .cursor { display:inline-block;width:8px;height:1.2em;background:#333;vertical-align:middle;animation:b 1s step-end infinite; }
 @keyframes b { 50% { opacity:0 } }
 .footer { display:flex; }
+#replay:disabled { opacity:0.35;cursor:default; }
 .footer .btn { flex:1;border-radius:0;margin:0;padding:16px;font-size:16px; }
 
 #pictures { flex:0 0 42%;min-height:0;display:flex;align-items:center;background:#fff;border-top:1px solid var(--border); }

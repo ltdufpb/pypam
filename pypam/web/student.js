@@ -11,6 +11,7 @@ function showView(id) {
 
 function showLogin() {
     user = null;
+    discardReplay();
     byId("username").value = "";
     byId("password").value = "";
     byId("error-msg").innerText = "";

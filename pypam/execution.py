@@ -386,6 +386,11 @@ async def stop(container, channel):
 
 
 async def remove(container):
+    # Killed first: the removal alone waits 10 s for a program that ignores the request to stop.
+    try:
+        await in_thread(container.kill)
+    except docker.errors.APIError:
+        pass        # it has already ended
     try:
         await in_thread(container.remove, force=True)
     except docker.errors.NotFound:
@@ -414,13 +419,14 @@ async def record(username, data):
 
     orders = {"seed": seed, "inputs": inputs, "steps": config.REPLAY_STEPS, "every": config.REPLAY_PICTURES}
     limits = {"recording": (1, config.MAX_REPLAY_BYTES, config.MAX_REPLAY_BYTES)}
-    container = None
+    container = creating = None
     async with ChannelServer(request, orders, limits, receive) as channel:
         try:
             logger.info(f"Recording a program of {username}", **log)
-            container = await in_thread(
+            creating = asyncio.ensure_future(in_thread(
                 create, request.image, request.image.replay_memory, "replay-program.py", channel.folder, False,
-                {"PYTHONHASHSEED": str(seed), "MPLBACKEND": "module://program_pictures.matplotlib_window"})
+                {"PYTHONHASHSEED": str(seed), "MPLBACKEND": "module://program_pictures.matplotlib_window"}))
+            container = await asyncio.shield(creating)
             await in_thread(container.start)
             ended = asyncio.create_task(in_thread(container.wait, timeout=config.REPLAY_TIMEOUT + 60))
             finished = asyncio.create_task(channel.finished.wait())
@@ -437,6 +443,9 @@ async def record(username, data):
                 logger.error(f"No recording: {(await in_thread(container.logs, tail=20)).decode(errors='replace')}", **log)
                 raise Refused("[Erro] Não foi possível gravar o passo a passo deste programa.")
         finally:
+            if creating and not container:      # the student left while it was being created
+                await asyncio.wait({creating})
+                container = None if creating.exception() else creating.result()
             if container:
                 await asyncio.shield(remove(container))
     try:
