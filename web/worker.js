@@ -47,7 +47,9 @@ async function keepPackages(python, names) {
   let left = missing.reduce((sum, one) => sum + one.size, 0);
   send({ type: "download", names, size: left });
   await Promise.all(missing.map(async (one) => {
-    await kept.put(files + one.file_name, await download(files + one.file_name));
+    // Without the right contents, such as when a Wi-Fi network answers with its login page, this fails.
+    const integrity = `sha256-${btoa(String.fromCharCode(...one.sha256.match(/../g).map((byte) => parseInt(byte, 16))))}`;
+    await kept.put(files + one.file_name, await download(files + one.file_name, { integrity }));
     send({ type: "download", names, size: left -= one.size });
   }));
 }

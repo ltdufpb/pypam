@@ -25,12 +25,16 @@ class Server:
     """The server of serve.py, which can also disappear, as the internet does."""
 
     def __init__(self, site=serve.SITE):
-        self.site, self.requests = site, []
+        self.site, self.requests, self.broken = site, [], False
         outer = self
 
         class Handler(serve.Handler):
             def do_GET(self):
                 outer.requests.append(self.path)
+                if outer.broken and self.path.endswith(".whl"):     # as the login page of a Wi-Fi network does
+                    self.send_response(200)
+                    self.end_headers()
+                    return self.wfile.write(b"<html>Entre na rede</html>")
                 super().do_GET()
         self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=site))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
@@ -228,6 +232,12 @@ def test_new_file_rename_and_reload(page):
     assert page.finish().startswith("2\n")
 
 
+def test_all_the_packages(page):
+    names = ("numpy", "scipy", "pandas", "sklearn", "skimage", "statsmodels", "sympy", "matplotlib", "PIL", "pygame")
+    output = page.run("import " + ", ".join(names) + "\nfrom PIL import Image\nImage.new('RGB', (9, 9)).show()\nprint('fim')", 90)
+    assert output.startswith("fim\n") and page.inner_text("#picture-count") == "1 de 1"
+
+
 def test_pictures(page):
     page.run("import matplotlib.pyplot as plt\nfor i in range(3):\n    plt.plot([1, i])\n    plt.show()", 60)
     assert page.inner_text("#picture-count") == "3 de 3"
@@ -348,6 +358,10 @@ def test_without_internet(browser):
     context = browser.new_context()
     page = Page(context.new_page(), server.address)
     page.until("document.documentElement.dataset.offline === 'ready'")
+    server.broken = True
+    assert "Não foi possível baixar numpy" in page.run("import numpy")
+    server.broken = False
+    page.click("#back")
     assert "[1 2]" in page.run("import numpy as np\nprint(np.array([1, 2]))")
     server.stop()
     page.close()

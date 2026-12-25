@@ -131,8 +131,9 @@ print(pygame.font.SysFont('Arial', 20).size('a')[0] > 5, pygame.freetype.Font(No
 pygame.scrap.put_text('ação'); print(pygame.scrap.get_text(), pygame.joystick.get_count())
 try: pygame.image.load('a.txt')
 except pygame.error as error: print(error)"""
-    output = run(code, files={"a.webp": data.getvalue(), "a.txt": "x"})["output"].splitlines()
-    assert output == ["Color(10, 20, 30, 128) (4, 3)", "True True", "ação 0", "Unsupported image format"]
+    result = run(code, files={"a.webp": data.getvalue(), "a.txt": "x"})
+    assert not any(message["type"] == "missing" for message in result["messages"])
+    assert result["output"].splitlines() == ["Color(10, 20, 30, 128) (4, 3)", "True True", "ação 0", "Unsupported image format"]
 
 
 def test_game_controllers(run):

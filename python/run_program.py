@@ -81,7 +81,7 @@ def packages_for(name, known):
     known = json.loads(known)
     found = {known[module] for module in imports.used_by(os.path.join(FOLDER, name)) if module in known}
     if "pygame-ce" in found and any(file.lower().endswith(pygame_page.OTHER_IMAGES) for _, _, files in os.walk(FOLDER) for file in files):
-        found.add("pillow")
+        found.add(known["PIL"])
     return json.dumps(sorted(found))
 
 

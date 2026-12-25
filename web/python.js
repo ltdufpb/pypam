@@ -110,7 +110,9 @@ export class Python {
     await this.pyodide.loadPackage(names, { messageCallback() {}, errorCallback: (text) => problems.push(text) });
     const { fast } = this.dom.pygame;
     if (fast && !fast.ready) { fast.setStack(this.pyodide._module._malloc(fast.stackSize)); fast.ready = true; }
-    const missing = names.filter((name) => !(name in this.pyodide.loadedPackages));
+    // They are kept under the name for display, such as "Pillow".
+    const { packages } = this.pyodide.lockfile, loaded = this.pyodide.loadedPackages;
+    const missing = names.filter((name) => !(packages[name].name in loaded));
     if (missing.length) onProblem(missing, problems);
     return !missing.length;
   }
