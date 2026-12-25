@@ -59,30 +59,27 @@
 .with-screen #terminal { flex:0 0 18%;padding:10px 14px; }
 .with-screen #pictures { flex-basis:25%; }
 .full-screen .app-header, .full-screen #terminal, .full-screen .footer, .full-screen #pictures { display:none; }
-#pad { display:flex;justify-content:space-between;align-items:flex-end;gap:16px;touch-action:none;user-select:none;-webkit-user-select:none; }
+#pad { --side:32px;--key:min(56px,calc((100vw - 2 * var(--side) - 6px * var(--keys) - 6px) / var(--keys)));display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:end;gap:10px 12px;touch-action:none;user-select:none;-webkit-user-select:none; }
+#pad.pad-tight { --side:24px; }
 /* Phones take the touches near the edges of the screen for themselves: "back" at the sides, "home" at the bottom. */
-#pad:not(:empty) { padding:8px calc(32px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(32px + env(safe-area-inset-left)); }
+#pad:not(:empty) { padding:8px calc(var(--side) + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(var(--side) + env(safe-area-inset-left)); }
 .full-screen #pad:not(:empty) { padding-bottom:calc(56px + env(safe-area-inset-bottom)); }
 #pad button { border:0;border-radius:12px;background:#4a525b;color:#fff;font-size:20px;min-width:50px;height:54px;padding:0 10px;touch-action:none;position:relative; }
 #pad button::after { content:"";position:absolute;inset:-3px; }  /* no dead space between the buttons */
 #pad .pad-word { font-size:14px; }
 #pad button.pressed { background:var(--primary); }
-.pad-directions { display:grid;grid-template-columns:repeat(3,56px);grid-template-areas:". up ." "left down right";gap:6px; }
-.pad-sides { grid-template-columns:repeat(2,68px);grid-template-areas:"left right"; }
-.pad-others { display:flex;flex-direction:column;gap:6px;min-width:0; }
-.pad-row { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px; }
-#pad .pad-row button { width:56px;padding:0; }
-#pad .pad-row button[data-key=Space] { width:118px; }
-#pad .pad-row button:is([data-key=Escape],[data-key=Tab],[data-key=Backspace],[data-key=Enter]) { height:42px; }
-@media (max-width:389px) {      /* two columns also beside three arrows */
-    #pad { gap:12px; }
-    #pad .pad-row button { width:49px;min-width:0; }
-    #pad .pad-row button[data-key=Space] { width:104px; }
-}
+.pad-left, .pad-right { display:grid;gap:6px; }
+.pad-left button, .pad-right button { min-width:0 !important;padding:0 !important; }
+.pad-right { justify-self:end;grid-column:2; }
+.pad-top { grid-column:1 / -1;display:grid;gap:6px; }
+#pad .pad-top button { min-width:0;height:42px;padding:0;font-size:16px; }
+#pad .pad-top button.pad-word, .pad-tight .pad-word { font-size:13px; }
 @media (orientation:landscape) and (max-height:520px) {
     #screen { position:relative; }
-    #pad { position:absolute;left:0;right:0;bottom:0;pointer-events:none; }
+    #pad { position:absolute;inset:36px 0 0;grid-template-rows:auto 1fr;pointer-events:none; }
     .full-screen #pad:not(:empty) { padding-bottom:calc(32px + env(safe-area-inset-bottom)); }
+    .pad-left, .pad-right { grid-row:2; }
+    .pad-top { justify-content:center; }
     #pad button { pointer-events:auto;opacity:0.75; }
 }
 .status { color:var(--secondary-text);font-style:italic; }

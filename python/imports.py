@@ -68,7 +68,8 @@ def used_by(path):
 def keys_used(path):
     """Names of the pygame keys in the program, for the buttons shown on phones.
 
-    A letter that does the same as an arrow, as in `keys[K_LEFT] or keys[K_a]` or `event.key in (K_LEFT, K_a)`, is left out."""
+    A letter that does the same as an arrow, as in `keys[K_LEFT] or keys[K_a]` or `event.key in (K_LEFT, K_a)`, is left out,
+    if all of them do."""
     found, repeated = set(), set()
     for source in follow(path)[0].values():
         try:
@@ -79,8 +80,11 @@ def keys_used(path):
         for node in ast.walk(tree):
             if isinstance(node, (ast.Tuple, ast.List, ast.Set)) or isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
                 together = key_names(node)
+                if len(together & set(LETTERS.values())) != 1:      # a list of all the keys, for example
+                    continue
                 repeated |= {letter for letter, arrow in LETTERS.items() if {letter, arrow} <= together}
-    return sorted(found - repeated)
+    # When only some of them repeat, as in a game that walks with W and S and turns with the arrows, all are shown.
+    return sorted(found - repeated if repeated == found & set(LETTERS) else found)
 
 
 LETTERS = {"w": "UP", "a": "LEFT", "s": "DOWN", "d": "RIGHT"}

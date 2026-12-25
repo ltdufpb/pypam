@@ -371,29 +371,38 @@ def test_buttons_of_a_game_with_letters(phone):
     left, right, bottom = phone.evaluate(edges)
     assert left >= 32 and right >= 32 and bottom >= 56
     phone.click("#screen-full")
-    button = phone.locator("#pad button[aria-label=KeyD]")      # shown as an arrow
+    button = phone.locator("#pad button[aria-label=KeyD]")
     button.dispatch_event("pointerdown", {"pointerId": 1})
     button.dispatch_event("pointerup", {"pointerId": 1})
     phone.until("termText.data.includes('direita')", 10)
-    # With two of the arrows for something else, there are buttons for all
+    # W, A, S and D, and two of the arrows for something else
     phone.click("#back")
     phone.start(WALK.replace("# if keys[pygame.K_LEFT]: old way", "keys[pygame.K_LEFT], keys[pygame.K_RIGHT]"))
     phone.until("document.querySelectorAll('#pad button').length === 6", 60)
 
 
-def test_order_of_the_buttons_of_a_game(phone):
+MANY_KEYS = """import pygame
+pygame.init(); pygame.display.set_mode((320, 200))
+keys = pygame.key.get_pressed()
+keys[pygame.K_UP] or keys[pygame.K_w]; keys[pygame.K_DOWN] or keys[pygame.K_s]
+[keys[key] for key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d, pygame.K_e, pygame.K_m, pygame.K_SPACE, pygame.K_LCTRL, pygame.K_LSHIFT)]
+[keys[key] for key in (pygame.K_RSHIFT, pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_TAB, pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)]
+while pygame.event.wait().type != pygame.QUIT: pass"""
+
+
+def test_a_game_with_many_keys_on_a_phone(phone):
     if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
         pytest.skip("this browser does not imitate a phone")
     phone.set_viewport_size({"width": 360, "height": 740})
-    phone.start("import pygame\npygame.init(); pygame.display.set_mode((320, 200))\nkeys = pygame.key.get_pressed()\n"
-                "keys[pygame.K_LEFT] or keys[pygame.K_a]; keys[pygame.K_RIGHT] or keys[pygame.K_d]; keys[pygame.K_UP]\n"
-                "[keys[key] for key in (pygame.K_SPACE, pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_m, pygame.K_p)]\n"
-                "while pygame.event.wait().type != pygame.QUIT: pass")
-    phone.until("document.querySelectorAll('#pad button').length === 8", 60)     # neither A, D nor the arrow down
-    phone.wait_for_selector("#pad button", state="visible")
-    rows = phone.evaluate("""(() => { const rows = {}; for (const one of document.querySelectorAll('.pad-others button'))
-        (rows[Math.round(one.getBoundingClientRect().top)] ??= []).push(one.dataset.key); return Object.entries(rows).sort((a, b) => a[0] - b[0]).map((row) => row[1]); })()""")
-    assert rows == [["Escape", "Enter"], ["KeyM", "KeyP"], ["Space"]]
+    phone.start(MANY_KEYS)
+    phone.wait_for_selector("#pad button", state="visible", timeout=60000)
+    rows = phone.evaluate("""(() => { const rows = {}; for (const one of document.querySelectorAll('#pad button')) {
+        const {left, top} = one.getBoundingClientRect(); (rows[Math.round(top)] ??= []).push([left, one.getAttribute('aria-label')]); }
+        return Object.entries(rows).sort((a, b) => a[0] - b[0]).map((row) => row[1].sort((a, b) => a[0] - b[0]).map((one) => one[1])); })()""")
+    # As in a keyboard. W and S do the same as arrows, but A and D do not, so all four are shown.
+    assert rows == [["Escape", "Digit1", "Digit2", "Digit3", "Digit4"], ["Tab", "KeyW", "KeyE", "Enter"],
+                    ["ShiftLeft", "KeyA", "KeyS", "KeyD", "KeyM", "ArrowUp"], ["ControlLeft", "Space", "ArrowLeft", "ArrowDown", "ArrowRight"]]
+    assert phone.evaluate("byId('pad').offsetHeight") < 300
 
 
 def test_the_installation_notice_stays_in_the_editor(browser, server):

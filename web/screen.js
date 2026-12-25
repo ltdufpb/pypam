@@ -278,43 +278,82 @@ document.addEventListener("pointerlockchange", () => {
 const NAMED = { SPACE: [" ", "Space", "Espaço"], RETURN: ["Enter", "Enter", "Enter"], ESCAPE: ["Escape", "Escape", "Esc"], TAB: ["Tab", "Tab", "Tab"],
   LSHIFT: ["Shift", "ShiftLeft", "Shift"], RSHIFT: ["Shift", "ShiftRight", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"] };
 const ARROWS = [["ArrowUp", "ArrowUp", "↑"], ["ArrowLeft", "ArrowLeft", "←"], ["ArrowDown", "ArrowDown", "↓"], ["ArrowRight", "ArrowRight", "→"]];
-const MENU = ["ESCAPE", "TAB", "BACKSPACE", "RETURN"];
 const letter = (one) => [one.toLowerCase(), /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
+
+// The buttons are a keyboard split in two, one half for each thumb, with only the keys that the game uses, in their usual
+// places. The numbers and Esc are above, across the whole width.
+const LEFT = ["qwert", "asdfg", "zxcvb"], RIGHT = ["yuiop", "hjkl", "nm"];
 
 function showPad() {
   pad.replaceChildren();
   if (!touchScreen || !run) return;
-  const used = new Set(programKeys), wasd = ["w", "a", "s", "d"], arrows = ["UP", "LEFT", "DOWN", "RIGHT"].filter((name) => used.has(name));
-  const directions = document.createElement("div"), others = document.createElement("div");
-  directions.className = "pad-directions"; others.className = "pad-others";
-  // Usually both do the same. A game with W, A, S and D and only some of the arrows needs all of them.
-  const letters = wasd.filter((name) => used.has(name)).length, byLetters = letters >= 2 && letters > arrows.length;
-  // Only the directions that the game uses. The letters may be shown as arrows.
-  const shown = byLetters ? wasd.map((name, i) => used.has(name) && [...letter(name).slice(0, 2), ARROWS[i][2]]) : ARROWS.map((arrow) => arrows.includes(arrow[0].slice(5).toUpperCase()) && arrow);
-  shown.forEach((one, i) => { if (one) { const button = padButton(one); button.style.gridArea = ["up", "left", "down", "right"][i]; directions.append(button); } });
-  if (!shown[0] && !shown[2]) directions.classList.add("pad-sides");
-  const skip = new Set([...arrows, ...(byLetters || letters === 4 ? wasd : [])]);
-  const rest = [...used].filter((name) => !skip.has(name) && (NAMED[name] || /^[a-z0-9]$/.test(name)));
-  // From the top to the thumb: the keys of menus, the letters, and the ones of actions.
-  const menu = rest.filter((name) => MENU.includes(name)), actions = rest.filter((name) => NAMED[name] && !MENU.includes(name));
-  const plain = rest.filter((name) => !NAMED[name]).slice(0, 8);
-  const rows = [menu.map((name) => NAMED[name]), plain.map(letter), byLetters ? ARROWS.filter(([name]) => arrows.includes(name.slice(5).toUpperCase())) : [], actions.map((name) => NAMED[name])];
-  for (const row of rows) {
-    if (!row.length) continue;
-    const line = document.createElement("div");
-    line.className = "pad-row";
-    line.append(...row.map(padButton));
-    others.append(line);
+  const used = new Set(programKeys);
+  if (used.has("LSHIFT")) used.delete("RSHIFT");
+  const has = (name) => used.has(name) && name, arrows = ["UP", "LEFT", "DOWN", "RIGHT"].some(has);
+
+  // Left half: letters one below the other as in the keyboard, without the columns that nobody uses.
+  const columns = [0, 1, 2, 3, 4].filter((i) => LEFT.some((row) => has(row[i])));
+  const rows = LEFT.map((row) => columns.map((i) => has(row[i])));
+  const shift = has("LSHIFT") || has("RSHIFT"), space = has("SPACE"), side = [has("TAB"), false, shift, has("LCTRL")];
+  if (shift && !rows[2].some(Boolean)) [side[1], side[2]] = [shift, false];
+  const last = arrows || !columns.length ? space : false;     // without arrows, the other thumb is free for it
+  const left = [...rows, []].map((row, i) => [side[i], ...row]).filter((row, i) => row.some(Boolean) || (i === 3 && last));
+  const width = Math.max(columns.length, last ? 2 : 0), bar = last && left.at(-1);
+
+  // Right half: the letters, and the arrows below them.
+  const right = [[...RIGHT[0]].filter(has), [...RIGHT[1]].filter(has).concat(has("RETURN") || [])];
+  if (right[0].length + right[1].length <= 3) right.splice(0, 2, right.flat());
+  const low = [...RIGHT[2]].filter(has), across = has("LEFT") || has("RIGHT"), along = has("UP") || has("DOWN");
+  if (across && along) right.push([low[0], has("UP"), low[1]], [has("LEFT"), has("DOWN"), has("RIGHT")]);
+  else if (across) right.push(low, [has("LEFT"), has("RIGHT")]);
+  else if (along) right.push([...low, has("UP")], [has("DOWN")]);
+  else right.push(low, space && !last ? [space] : []);
+
+  const top = [has("ESCAPE"), ..."1234567890", has("BACKSPACE")].filter((name) => name && used.has(name));
+  const halves = [half("pad-left", left, width + (side.some(Boolean) ? 1 : 0), side.some(Boolean) ? 0 : 1), half("pad-right", right.filter((row) => row.some(Boolean)), space && !last ? 2 : 0, 0)];
+  if (bar) {
+    const button = padButton(NAMED.SPACE);
+    button.style.gridRow = left.length;
+    button.style.gridColumn = `${bar[0] ? 2 : 1} / -1`;
+    halves[0].append(button);
   }
-  pad.append(directions, others);
+  if (top.length) {
+    const line = document.createElement("div"), places = top.length > 8 ? Math.ceil(top.length / 2) : top.length;
+    line.className = "pad-top";
+    line.style.gridTemplateColumns = `repeat(${places}, minmax(0, 64px))`;
+    line.append(...top.map(keyButton));
+    pad.append(line);
+  }
+  pad.append(...halves);
+  const keys = halves.reduce((sum, one) => sum + Number(one.dataset.columns), 0);
+  pad.style.setProperty("--keys", keys);
+  pad.classList.toggle("pad-tight", keys > 6);
   setTimeout(fit, 0);
 }
+
+// Each row is a list of names, with nothing in the empty places. The right half is aligned to the right.
+function half(name, rows, columns, skipped) {
+  const element = document.createElement("div");
+  const count = Math.max(columns, ...rows.map((row) => row.length - skipped), 0);
+  element.className = name;
+  element.dataset.columns = count;
+  element.style.gridTemplateColumns = `repeat(${count}, var(--key))`;
+  rows.forEach((row, y) => row.forEach((key, x) => {
+    if (!key) return;
+    const button = keyButton(key), shift = name === "pad-right" ? count - row.length : -skipped;
+    button.style.gridRow = y + 1;
+    button.style.gridColumn = key === "SPACE" ? "1 / -1" : x + shift + 1;
+    element.append(button);
+  }));
+  return element;
+}
+
+const keyButton = (name) => padButton(ARROWS.find((arrow) => arrow[0] === `Arrow${name[0]}${name.slice(1).toLowerCase()}`) || NAMED[name] || letter(name));
 
 function padButton([name, code, label]) {
   const button = document.createElement("button");
   button.textContent = label;
   button.setAttribute("aria-label", code);
-  button.dataset.key = code;
   button.className = `pad-${label.length > 1 ? "word" : "key"}`;
   const press = (type) => (event) => { event.preventDefault(); if (type === "keydown" || held.has(code)) key(type, { key: name, code }); button.classList.toggle("pressed", type === "keydown"); };
   button.addEventListener("pointerdown", (event) => { press("keydown")(event); try { button.setPointerCapture(event.pointerId); } catch {} });
