@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs or updates PyPAM 2 on a server. Run as root; see INSTALL.md.
+# Installs or updates PyPAM 2 on a server. Run with sudo; see INSTALL.md.
 #   publish.sh               builds the site and publishes it
 #   publish.sh certificate   used by certbot, when there is a new certificate
 #
@@ -13,7 +13,7 @@ BUILD="$HOME2/build"
 CONFIG=/etc/pypam2
 SITE=/var/www/pypam2
 
-[ "$(id -u)" -eq 0 ] || { echo "Run as root." >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 
 if [ "${1:-}" = certificate ]; then
     install -m 600 "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_LINEAGE/privkey.pem" "$CONFIG/"
@@ -47,5 +47,5 @@ systemctl daemon-reload
 systemctl enable --quiet pypam2
 systemctl restart pypam2
 sleep 1
-systemctl is-active --quiet pypam2 || { echo "The service did not start: journalctl -u pypam2 -n 30" >&2; exit 1; }
+systemctl is-active --quiet pypam2 || { echo "The service did not start: sudo journalctl -u pypam2 -n 30" >&2; exit 1; }
 echo "Published. PyPAM 2 is active."
