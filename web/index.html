@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PyPAM 2 - Python no seu aparelho</title>
+<meta name="theme-color" content="#e9ecef">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PyPAM 2">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="visualizer/visualizer.css">
+<link rel="stylesheet" href="student.css">
+</head>
+<body>
+<div id="editor-view" class="view-container">
+    <div class="app-header">
+        <button id="file-button" class="header-btn" title="Meus arquivos"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span id="file-name"></span></button>
+        <div class="header-actions">
+            <button class="header-btn" id="clear" title="Limpar código" aria-label="Limpar código"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+        </div>
+    </div>
+    <div id="editor-container"></div>
+    <button id="run" class="btn btn-success">▶ EXECUTAR</button>
+</div>
+
+<div id="terminal-view" class="view-container">
+    <div class="app-header"><span class="user-label run-name"></span></div>
+    <div id="terminal" tabindex="0"></div>
+    <!-- The hidden input opens the keyboard of phones and receives what is typed on the terminal -->
+    <input type="text" id="term-input" aria-label="Entrada do programa" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+    <!-- Windows of pygame, turtle, tkinter and matplotlib -->
+    <div id="screen" hidden>
+        <div id="screen-bar"><span id="screen-title"></span><button id="screen-full" class="header-btn" title="Tela cheia" aria-label="Tela cheia">⛶</button></div>
+        <div id="screen-area"><canvas id="screen-canvas" tabindex="0" aria-label="Janela do programa"></canvas><p id="screen-hint" hidden>Clique na janela para jogar. Esc libera o mouse.</p></div>
+        <div id="pad"></div>
+    </div>
+    <div id="pictures" hidden>
+        <button id="picture-previous" class="header-btn" aria-label="Imagem anterior">←</button>
+        <figure><img id="picture" alt="Imagem criada pelo programa"><figcaption id="picture-count"></figcaption></figure>
+        <button id="picture-next" class="header-btn" aria-label="Próxima imagem">→</button>
+    </div>
+    <div class="footer">
+        <button id="back" class="btn btn-secondary">← Voltar</button>
+        <button id="replay" class="btn btn-primary" disabled>Passo a passo</button>
+    </div>
+</div>
+
+<div id="replay-view" class="view-container">
+    <div class="app-header"><span class="user-label run-name"></span></div>
+    <div id="replay-host"></div>
+    <div class="footer"><button id="replay-back" class="btn btn-secondary">← Voltar</button></div>
+</div>
+
+<div id="sheet" hidden>
+    <div id="sheet-box" role="dialog" aria-label="Meus arquivos">
+        <div class="sheet-actions">
+            <button id="new-file" class="btn btn-primary">+ Novo</button>
+            <button id="upload-file" class="btn btn-secondary">Enviar</button>
+            <button id="upload-folder" class="btn btn-secondary">Enviar pasta</button>
+            <button class="header-btn" aria-label="Fechar" id="close-sheet">✕</button>
+            <input type="file" id="upload" multiple hidden>
+            <input type="file" id="upload-directory" webkitdirectory hidden>
+        </div>
+        <p id="folder-path"></p>
+        <ul id="file-list"></ul>
+        <p id="sheet-note"></p>
+    </div>
+</div>
+<div id="viewer" hidden><img alt="Imagem ampliada"></div>
+
+<div id="install" hidden></div>
+
+<script src="codemirror.js"></script>
+<script src="visualizer/visualizer.js"></script>
+<script src="student.js"></script>
+<script src="line.js"></script>
+<script src="zip.js"></script>
+<script src="files.js"></script>
+<script src="editor.js"></script>
+<script src="pictures.js"></script>
+<script src="terminal.js"></script>
+<script src="replay.js"></script>
+<script src="install.js"></script>
+<script type="module" src="engine.js"></script>
+<script type="module" src="screen.js"></script>
+<script src="start.js"></script>
+</body>
+</html>

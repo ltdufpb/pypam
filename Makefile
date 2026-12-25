@@ -1,21 +1,36 @@
-.PHONY: help setup image run test
+# PyPAM 2: a static site where Python runs in the browser.
+PYTHON ?= python3
+PORT ?= 8000
+VENV = .venv/bin
+
+.PHONY: help setup site run test native codemirror
 
 help:
-	@echo "make setup   prepares Python and Podman for the current user"
-	@echo "make image   builds the images that run the programs; again after changing sandbox/requirements.txt"
-	@echo "make run     starts PyPAM at http://localhost:8000"
-	@echo "make test    runs all the tests"
+	@echo "make setup       tools for the tests (only once)"
+	@echo "make site        create site/, which is what gets published"
+	@echo "make run         open PyPAM 2 on this computer: http://localhost:$(PORT)"
+	@echo "make test        run all the tests"
+	@echo "make native      compile native/blit.c again (needs clang and lld)"
+	@echo "make codemirror  build the editor again (needs npm)"
 
 setup:
-	test -d .venv || python3 -m venv .venv
-	.venv/bin/pip install --quiet -r requirements.txt
-	systemctl --user enable --now podman.socket
+	test -d .venv || $(PYTHON) -m venv .venv
+	$(VENV)/pip install -q -r tests/requirements.txt
 
-image:
-	./build-images.sh
+site:
+	$(PYTHON) build.py
 
-run:
-	.venv/bin/python -m pypam
+run: site
+	$(PYTHON) serve.py $(PORT)
 
-test:
-	.venv/bin/pytest -n 6 --dist worksteal tests/
+test: site
+	$(VENV)/pytest -q -n 6 tests
+
+native:
+	clang --target=wasm32 -O3 -msimd128 -nostdlib -ffreestanding -Wall -Werror \
+		-Wl,--no-entry,--import-memory,--export=__stack_pointer,-z,stack-size=1024,--strip-all -o web/blit.wasm native/blit.c
+	chmod 644 web/blit.wasm
+	$(PYTHON) native/check.py web/blit.wasm
+
+codemirror:
+	./build-codemirror.sh

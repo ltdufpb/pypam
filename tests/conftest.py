@@ -1,69 +1,25 @@
-import atexit
-import os
-import shutil
-import sys
-import tempfile
+import base64
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-# Before importing pypam: the tests never touch the real credential files.
-os.environ["PYPAM_DATA"] = tempfile.mkdtemp(prefix="pypam_tests_")
-atexit.register(shutil.rmtree, os.environ["PYPAM_DATA"], ignore_errors=True)
-
-from fastapi.testclient import TestClient
-
-from pypam import auth, config, execution
-from pypam.app import app
-
-
-@pytest.fixture(autouse=True)
-def credentials():
-    auth.save_students({"testuser": auth.get_password_hash("testpass")})
-    config.ADMIN_FILE.write_text(f"admin:{auth.get_password_hash('admin123')}\n", encoding="utf-8")
-    auth.failed_logins.clear()
-    execution.active_users.clear()
+HERE = Path(__file__).resolve().parent
 
 
 @pytest.fixture(scope="session")
-def server():
-    with TestClient(app) as client:
-        yield client
-
-
-@pytest.fixture
-def student(server):
-    server.cookies.clear()
-    assert server.post("/login", json={"username": "testuser", "password": "testpass"}).json()["success"]
-    return server
-
-
-class Run:
-    """Everything that a program sent to the browser."""
-
-    def __init__(self, messages):
-        self.output = "".join(m["d"] for m in messages if m["t"] == "out").replace("\r\n", "\n")
-        self.code = next(m["c"] for m in messages if m["t"] == "end")
-        self.inputs = [m["d"] for m in messages if m["t"] == "input"]
-        self.pictures = [m["d"] for m in messages if m["t"] == "pic"]
-        self.files = {m["name"]: m["d"] for m in messages if m["t"] == "file"}
-        self.seed = next((m["seed"] for m in messages if m["t"] == "start"), None)
-
-
-@pytest.fixture
-def run(student):
-    def run(code, typed=(), name="programa.py", files=(), after=None):
-        """Types at once or, with `after`, when this text appears on the terminal."""
-        with student.websocket_connect("/ws") as ws:
-            ws.send_json({"name": name, "code": code, "files": list(files)})
-            messages = []
-            while not messages or messages[-1]["t"] != "end":
-                if typed and (not after or after in "".join(m["d"] for m in messages if m["t"] == "out")):
-                    for data in typed:
-                        ws.send_json({"t": "in", "d": data})
-                    typed = ()
-                messages.append(ws.receive_json())
-        return Run(messages)
-
-    return run
+def run():
+    """Runs a program with the Python of the browser, in Node."""
+    def runner(code, steps=(), *, name="programa.py", files=None, **request):
+        encoded = {path: base64.b64encode(data.encode() if isinstance(data, str) else data).decode() for path, data in (files or {}).items()}
+        done = subprocess.run(["node", HERE / "node_worker.mjs"], text=True, capture_output=True, timeout=110,
+                              input=json.dumps({"name": name, "code": code, "steps": list(steps), "files": encoded, **request}))
+        assert done.stdout.strip(), done.stderr[-3000:]
+        answer = json.loads(done.stdout.strip().splitlines()[-1])
+        answer["files"] = {path: base64.b64decode(data) for path, data in answer["files"].items()}
+        for picture in answer["pictures"]:
+            picture["data"] = base64.b64decode(picture["data"])
+        answer["inputs"] = [message["line"] for message in answer["messages"] if message["type"] == "input"]
+        return answer
+    return runner

@@ -1,0 +1,285 @@
+// The live screen: windows of pygame, turtle, tkinter and matplotlib, with keyboard, mouse, touch and sound.
+import { FrameReader, SOUND_READ, SOUND_WRITTEN } from "./channel.js";
+import { Drawing } from "./drawing.js";
+
+const byId = (id) => document.getElementById(id);
+const panel = byId("screen"), canvas = byId("screen-canvas"), pad = byId("pad"), hint = byId("screen-hint");
+const touchScreen = matchMedia("(pointer: coarse)").matches;
+
+let run = null, source = null, size = { width: 1, height: 1 }, wantLock = false, programKeys = [];
+const send = (event) => run && globalThis.engine.send(run, event);
+
+// ------------------------------------------------------------------ What is shown
+
+export function openScreen(newRun) { closeScreen(); run = newRun; }
+
+// The last picture of the window stays on the page after the program ends.
+export function endScreen() {
+  run = null; wantLock = false;
+  hint.hidden = true; pad.replaceChildren();
+  canvas.style.cursor = "";
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  stopSound();
+}
+
+export function closeScreen() {
+  endScreen();
+  source = null; panel.hidden = true;
+  setFull(false);
+}
+
+function open(newSize) {
+  size = newSize;
+  if (panel.hidden) {
+    panel.hidden = false;
+    canvas.focus({ preventScroll: true });
+    send({ type: "focus" });
+    requestAnimationFrame(show);
+  }
+  fit();
+}
+
+function fit() {
+  if (panel.hidden) return;
+  const area = byId("screen-area"), scale = Math.min(area.clientWidth / size.width, area.clientHeight / size.height);
+  const limit = source instanceof Drawing ? Math.min(scale, 1.6) : scale;
+  canvas.style.width = `${Math.max(1, Math.floor(size.width * limit))}px`;
+  canvas.style.height = `${Math.max(1, Math.floor(size.height * limit))}px`;
+  if (source instanceof Drawing) source.resize(canvas, size, limit);
+}
+new ResizeObserver(fit).observe(byId("screen-area"));
+
+function show() {
+  if (panel.hidden || !source) return;
+  if (source instanceof FrameReader) {
+    const image = source.take();
+    if (image) canvas.getContext("2d").putImageData(image, 0, 0);
+  } else source.draw(canvas);
+  requestAnimationFrame(show);
+}
+
+// Messages from the program. Returns whether it was one for the screen.
+export function screenMessage(message) {
+  switch (message.type) {
+    case "screen":
+      source = new FrameReader(run.channel, message.buffers, message.width, message.height);
+      canvas.width = message.width; canvas.height = message.height;
+      open(message);
+      return true;
+    case "window":
+      if (!(source instanceof Drawing)) source = new Drawing();
+      source.change(message);
+      open({ width: message.width, height: message.height });
+      return true;
+    case "close": closeWindow(); return true;
+    case "title": byId("screen-title").textContent = message.title; return true;
+    case "cursor": canvas.style.cursor = message.cursor; return true;
+    case "keys": programKeys = message.keys; showPad(); return true;
+    case "lock": setLock(message.locked); return true;
+    case "fullscreen": setFull(message.on); return true;
+    case "sound": startSound(); return true;
+  }
+  return false;
+}
+
+function closeWindow() { source = null; panel.hidden = true; pad.replaceChildren(); setFull(false); }
+
+export const hasScreen = () => !panel.hidden;
+
+function setFull(on) {
+  document.body.classList.toggle("full-screen", on);
+  if (on) document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  setTimeout(fit, 60);
+}
+byId("screen-full").onclick = () => { setFull(!document.body.classList.contains("full-screen")); canvas.focus({ preventScroll: true }); };
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) { document.body.classList.remove("full-screen"); setTimeout(fit, 60); }
+});
+
+// ------------------------------------------------------------------ Keyboard
+
+const CODES = { Backspace: 8, Tab: 9, Enter: 13, Shift: 16, Control: 17, Alt: 18, Pause: 19, CapsLock: 20, Escape: 27, " ": 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Insert: 45, Delete: 46 };
+const held = new Map();
+
+function key(type, { key: name, code, keyCode, location = 0, repeat = false, ctrlKey = false, shiftKey = false, altKey = false, metaKey = false }) {
+  const number = keyCode || CODES[name] || name.toUpperCase().charCodeAt(0);
+  const event = { key: name, code, keyCode: number, which: number, charCode: 0, location, repeat, ctrlKey, shiftKey, altKey, metaKey };
+  send({ type, ...event });
+  if (type === "keydown" && [...name].length === 1 && !ctrlKey && !metaKey) {
+    const char = name.codePointAt(0);
+    send({ type: "keypress", ...event, charCode: char, keyCode: char, which: char });
+  }
+  if (type === "keydown") held.set(code, { key: name, code, keyCode: number, location });
+  else held.delete(code);
+}
+function releaseKeys() { for (const one of [...held.values()]) key("keyup", one); }
+
+canvas.addEventListener("keydown", (event) => {
+  if (!run || (event.ctrlKey && ["r", "t", "w"].includes(event.key))) return;
+  if (event.ctrlKey && event.key === "c") { event.preventDefault(); return globalThis.engine.interrupt(run); }
+  if (["F5", "F11", "F12"].includes(event.key)) return;
+  event.preventDefault();
+  key("keydown", event);
+});
+canvas.addEventListener("keyup", (event) => { if (run) { event.preventDefault(); key("keyup", event); } });
+canvas.addEventListener("blur", () => { releaseKeys(); send({ type: "blur" }); });
+canvas.addEventListener("focus", () => send({ type: "focus" }));
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseKeys(); send({ type: "visibilitychange", hidden: document.hidden }); });
+
+// ------------------------------------------------------------------ Mouse and touch
+
+function place(event) {
+  const box = canvas.getBoundingClientRect(), x = size.width / box.width, y = size.height / box.height;
+  return {
+    clientX: Math.round((event.clientX - box.left) * x), clientY: Math.round((event.clientY - box.top) * y),
+    movementX: Math.round((event.movementX || 0) * x), movementY: Math.round((event.movementY || 0) * y),
+    screenX: 0, screenY: 0, button: Math.max(0, event.button || 0), buttons: event.buttons || 0,
+    ctrlKey: !!event.ctrlKey, shiftKey: !!event.shiftKey, altKey: !!event.altKey, metaKey: !!event.metaKey,
+  };
+}
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+canvas.addEventListener("mousedown", (event) => {
+  if (!run) return;
+  event.preventDefault();
+  canvas.focus({ preventScroll: true });
+  if (wantLock && document.pointerLockElement !== canvas) return askLock();  // This click only captures the mouse.
+  send({ type: "mousedown", ...place(event), detail: event.detail });
+});
+addEventListener("mouseup", (event) => { if (run && !panel.hidden) send({ type: "mouseup", ...place(event) }); });
+addEventListener("mousemove", (event) => {
+  if (run && !panel.hidden && (event.target === canvas || event.buttons || document.pointerLockElement === canvas)) send({ type: "mousemove", ...place(event) });
+});
+canvas.addEventListener("mouseenter", (event) => send({ type: "mouseenter", ...place(event) }));
+canvas.addEventListener("mouseleave", (event) => send({ type: "mouseleave", ...place(event) }));
+canvas.addEventListener("wheel", (event) => {
+  if (!run) return;
+  event.preventDefault();
+  send({ type: "wheel", ...place(event), deltaX: event.deltaX, deltaY: event.deltaY, deltaZ: 0, deltaMode: event.deltaMode });
+}, { passive: false });
+
+// While a game captures the mouse, a finger moves it by dragging, and a quick touch is a click.
+let drag = null;
+function capturedTouch(event) {
+  const touch = event.changedTouches[0];
+  if (event.type === "touchstart") drag ??= { id: touch.identifier, x: touch.clientX, y: touch.clientY, moved: 0 };
+  else {
+    const mine = [...event.changedTouches].find((one) => one.identifier === drag?.id);
+    if (!mine) return;
+    if (event.type === "touchmove") {
+      const movementX = mine.clientX - drag.x, movementY = mine.clientY - drag.y;
+      drag.moved += Math.abs(movementX) + Math.abs(movementY);
+      send({ type: "mousemove", ...place({ clientX: 0, clientY: 0, movementX: movementX * 1.5, movementY: movementY * 1.5 }) });
+      Object.assign(drag, { x: mine.clientX, y: mine.clientY });
+    } else { if (drag.moved < 12) click(); drag = null; }
+  }
+}
+function click(button = 0) {
+  send({ type: "mousedown", ...place({ clientX: 0, clientY: 0, button, buttons: 1 }) });
+  setTimeout(() => send({ type: "mouseup", ...place({ clientX: 0, clientY: 0, button }) }), 60);
+}
+for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+  canvas.addEventListener(type, (event) => {
+    if (!run) return;
+    event.preventDefault();
+    if (type === "touchstart") canvas.focus({ preventScroll: true });
+    if (wantLock) return capturedTouch(event);
+    const list = (touches) => [...touches].map((touch) => ({ identifier: touch.identifier, ...place(touch) }));
+    send({ type, touches: list(event.touches), changedTouches: list(event.changedTouches) });
+  }, { passive: false });
+}
+
+// ------------------------------------------------------------------ Captured mouse
+
+function setLock(locked) {
+  wantLock = locked;
+  hint.hidden = !locked || touchScreen;
+  if (locked && touchScreen) send({ type: "lockchange", locked: true });  // Phones have no mouse to capture.
+  else if (locked) askLock();
+  else if (document.pointerLockElement === canvas) document.exitPointerLock();
+  else send({ type: "lockchange", locked: false });
+  showPad();
+}
+function askLock() {
+  // Only accepted after a click, so the first time it may be refused; the hint asks for the click.
+  try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* the same */ }
+}
+document.addEventListener("pointerlockchange", () => {
+  const locked = document.pointerLockElement === canvas;
+  if (!run) return;
+  hint.hidden = locked || !wantLock;
+  send({ type: "lockchange", locked });
+  // The browser uses Esc to release the mouse and does not tell the page. A game expects to receive it.
+  if (!locked && wantLock && document.hasFocus()) {
+    const escape = { key: "Escape", code: "Escape" };
+    key("keydown", escape);
+    setTimeout(() => key("keyup", escape), 60);
+  }
+});
+
+// ------------------------------------------------------------------ Buttons for phones, from the keys in the program
+
+const NAMED = { SPACE: [" ", "Space", "Espaço"], RETURN: ["Enter", "Enter", "Enter"], ESCAPE: ["Escape", "Escape", "Esc"], TAB: ["Tab", "Tab", "Tab"],
+  LSHIFT: ["Shift", "ShiftLeft", "Shift"], RSHIFT: ["Shift", "ShiftRight", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"] };
+const ARROWS = [["ArrowUp", "ArrowUp", "↑"], ["ArrowLeft", "ArrowLeft", "←"], ["ArrowDown", "ArrowDown", "↓"], ["ArrowRight", "ArrowRight", "→"]];
+const letter = (one) => [one.toLowerCase(), /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
+
+function showPad() {
+  pad.replaceChildren();
+  if (!touchScreen || !run) return;
+  const used = new Set(programKeys), wasd = ["w", "a", "s", "d"], arrows = ["UP", "LEFT", "DOWN", "RIGHT"].filter((name) => used.has(name));
+  const directions = document.createElement("div"), others = document.createElement("div");
+  directions.className = "pad-directions"; others.className = "pad-others";
+  if (arrows.length) directions.append(...ARROWS.map(padButton));
+  else if (wasd.filter((name) => used.has(name)).length >= 2) directions.append(...wasd.map((name, i) => padButton([...letter(name).slice(0, 2), ARROWS[i][2]])));
+  const skip = new Set([...arrows, ...(arrows.length && wasd.every((name) => used.has(name)) ? wasd : []), ...(!arrows.length && directions.children.length ? wasd : [])]);
+  const rest = [...used].filter((name) => !skip.has(name) && (NAMED[name] || /^[a-z0-9]$/.test(name)));
+  rest.sort((a, b) => !!NAMED[b] - !!NAMED[a]);
+  others.append(...rest.slice(0, 8).map((name) => padButton(NAMED[name] || letter(name))));
+  pad.append(directions, others);
+  setTimeout(fit, 0);
+}
+function padButton([name, code, label]) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.setAttribute("aria-label", code);
+  button.className = `pad-${label.length > 1 ? "word" : "key"}`;
+  const press = (type) => (event) => { event.preventDefault(); if (type === "keydown" || held.has(code)) key(type, { key: name, code }); button.classList.toggle("pressed", type === "keydown"); };
+  button.addEventListener("pointerdown", (event) => { button.setPointerCapture?.(event.pointerId); press("keydown")(event); });
+  for (const type of ["pointerup", "pointercancel"]) button.addEventListener(type, press("keyup"));
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  return button;
+}
+
+// ------------------------------------------------------------------ Sound
+
+let audio = null, player = null;
+// Called when the student touches EXECUTAR: browsers only allow sound after a touch.
+export function prepareSound() {
+  try {
+    audio ??= new AudioContext({ latencyHint: "interactive" });
+    globalThis.engine.sampleRate = audio.sampleRate;
+    audio.resume();
+  } catch { audio = null; }
+}
+async function startSound() {
+  if (!audio || player) return;
+  const mine = run;
+  try {
+    await (audio.ready ??= audio.audioWorklet.addModule("./sound.js"));
+    if (mine !== run || player) return;
+    const { control, sound } = run.channel.buffers;
+    player = new AudioWorkletNode(audio, "player", { outputChannelCount: [2], processorOptions: { control, sound, written: SOUND_WRITTEN, read: SOUND_READ } });
+    player.connect(audio.destination);
+    audio.resume();
+  } catch (error) { console.error("sound", error); }
+}
+function stopSound() {
+  player?.port.postMessage("over");
+  player?.disconnect();
+  player = null;
+  audio?.suspend();
+}
+canvas.addEventListener("pointerdown", () => { if (player && audio.state !== "running") audio.resume(); });
+
+Object.assign(globalThis, { liveScreen: { open: openScreen, end: endScreen, close: closeScreen, message: screenMessage, has: hasScreen, prepareSound, focus: () => canvas.focus({ preventScroll: true }) } });

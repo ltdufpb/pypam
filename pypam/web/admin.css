@@ -1,9 +1,0 @@
-body{overflow-y:auto;}
-#container { max-width:600px;margin:0 auto;padding:20px }
-header { display:flex;justify-content:space-between;align-items:center;margin-bottom:20px }
-.user-card { background:#fff;padding:16px;border-radius:var(--radius);margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,0.05);display:flex;justify-content:space-between;align-items:center }
-.user-info { font-weight:600;font-size:16px;color:var(--text) }
-.user-actions { display:flex;gap:8px }
-#modal { position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:100;padding:20px }
-#modal-box { background:#fff;padding:24px;border-radius:16px;width:100%;max-width:400px;text-align:center }
-.modal-input { width:100%;margin-bottom:12px }

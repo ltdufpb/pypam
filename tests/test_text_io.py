@@ -1,15 +1,23 @@
 """Text programs must behave exactly as when Python runs them directly.
 
-Each program runs twice in the same kind of container and terminal: with plain `python3`, as
-PyPAM did before it had a runner, and with the runner. The terminal and the exit code must match.
+Each program runs twice: in a terminal of this computer, with plain Python, and with the Python of the browser.
+The terminal and the exit code must match.
 """
+
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
 
 import pytest
 
-from pypam import execution
-
-PLAIN = ("import os, sys\nsys.path.insert(0, '/sandbox')\nimport channel\nrequest = channel.Channel().receive('/app')\n"
-         "os.chdir('/app')\nos.execv('/usr/local/bin/python3', ['python3', '-u', '/app/' + request['name']])")
+PLAIN = shutil.which("python3.14") or sys.executable
 
 # name: (program, what is typed, text that appears before typing)
 PROGRAMS = {
@@ -48,14 +56,94 @@ PROGRAMS = {
 }
 
 
-@pytest.mark.parametrize("name", PROGRAMS)
-def test_the_same_as_plain_python(run, monkeypatch, name):
-    code, typed, after = PROGRAMS[name]
-    new = run(code, [typed] if typed else [], after=after)
+# Without threads, which the browser does not have.
+WITHOUT_THREADS = {"atexit": "import atexit\natexit.register(print, 'tchau')\nprint('fim')"}
+THREADS = {"thread_error"}
 
-    original = execution.podman().containers
-    create = original.create
-    monkeypatch.setattr(original, "create", lambda *a, **o: create(*a, **{**o, "command": ["python3", "-u", "-c", PLAIN]}))
-    monkeypatch.setattr(type(execution.podman()), "containers", original)
-    plain = run(code, [typed] if typed else [], after=after)
-    assert (new.output, new.code) == (plain.output, plain.code)
+
+def plain(code, typed, after):
+    """The terminal and the exit code of plain Python."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "programa.py")
+        with open(path, "w") as file:
+            file.write(code)
+        process, terminal = pty.fork()
+        if not process:
+            os.chdir(folder)
+            os.environ.update(TERM="dumb", PYTHON_COLORS="0", PAGER="cat", PYTHONDONTWRITEBYTECODE="1", PYTHON_BASIC_REPL="1")
+            os.execv(PLAIN, [PLAIN, "-u", path])
+        output, limit = b"", time.monotonic() + 20
+        while time.monotonic() < limit:
+            if typed and (not after or after.encode() in output):
+                time.sleep(0.2)
+                os.write(terminal, typed.encode())
+                typed = ""
+            if select.select([terminal], [], [], 0.05)[0]:
+                try:
+                    data = os.read(terminal, 65536)
+                except OSError:
+                    break
+                if not data:
+                    break
+                output += data
+        else:
+            os.kill(process, signal.SIGKILL)
+        status = os.waitpid(process, 0)[1]
+        text = output.decode(errors="replace").replace("\r\n", "\n").replace(folder, "/app")
+        return text, os.waitstatus_to_exitcode(status)
+
+
+def shown(text):
+    """The text as the page shows it: a Backspace erases the previous character."""
+    text = text.replace("\b \b", "\b").replace("^D\b\b", "")
+    while "\b" in text:
+        text = re.sub("[^\x08]\x08|^\x08", "", text, count=1)
+    # The line where Ctrl+C arrives, in a loop of two lines, is a matter of luck.
+    return re.sub(r"line \d, in <module>\n( +pass\n| +while True:\n( +\^+\n)?)(?=KeyboardInterrupt)", "", text.replace("\r", ""))
+
+
+@pytest.mark.parametrize("name", [name for name in PROGRAMS if name not in THREADS])
+def test_the_same_as_plain_python(run, name):
+    code, typed, after = PROGRAMS[name]
+    code = WITHOUT_THREADS.get(name, code)
+    result = run(code, [{"after": after, "message": None if after else "reading", "type": typed}] if typed else [])
+    text, status = plain(code, typed, after)
+    assert shown(result["output"]) == shown(text)
+    assert result["code"] == (130 if status == -signal.SIGINT else status)
+
+
+def test_threads_are_refused_with_an_explanation(run):
+    result = run("import threading\nthreading.Thread(target=print).start()")
+    assert "não executa threads" in result["output"] and result["code"] == 1
+
+
+def test_lines_typed_are_reported(run):
+    result = run("input('a')\ninput()", [{"after": "a", "type": "um\ndois\n"}])
+    assert result["inputs"] == ["um", "dois"]
+
+
+def test_random_numbers_follow_the_seed(run):
+    first, second = run("import random\nprint(random.random())", seed=5), run("import random\nprint(random.random())", seed=5)
+    assert first["output"] == second["output"]
+
+
+def test_files_are_read_and_saved(run):
+    result = run("import os\nprint(open('d.txt').read(), sorted(os.listdir()), os.getcwd())\nopen('novo.txt', 'w').write('oi')\nos.mkdir('p')\nopen('p/x.bin', 'wb').write(b'\\x00')",
+                 name="jogo/main.py", files={"jogo/d.txt": "dado", "outro.txt": "x"})
+    assert result["output"] == "dado ['d.txt', 'main.py'] /app/jogo\n"
+    assert result["files"] == {"jogo/novo.txt": b"oi", "jogo/p/x.bin": b"\0"}
+
+
+def test_own_modules(run):
+    result = run("import ajuda\nfrom pacote import outro\nprint(ajuda.x, outro.y)", files={"ajuda.py": "x = 1", "pacote/__init__.py": "", "pacote/outro.py": "y = 2", "imports.py": "erro"})
+    assert result["output"] == "1 2\n"
+
+
+def test_stopping_saves_the_files(run):
+    result = run("open('a.txt', 'w').write('1')\nprint('pronto')\nwhile True: pass", [{"after": "pronto", "stop": True}])
+    assert result["files"] == {"a.txt": b"1"} and result["code"] == 143 and result["output"] == "pronto\n"
+
+
+def test_an_endless_print_can_be_interrupted(run):
+    result = run("while True: print('x' * 200)", [{"after": "xxx", "type": "\x03"}])
+    assert result["code"] == 130 and result["output"].rstrip().endswith("KeyboardInterrupt")
