@@ -156,6 +156,7 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
 
   function deliver(event) {
     const { type, ...rest } = event;
+    if (type === "wake") return;
     if (forWindows || type === "close") return extra.push(event);  // For tkinter and turtle, not for SDL.
     if (type === "keydown" || type === "keyup" || type === "keypress") { document.dispatch(type, rest); page.dispatch(type, rest); }
     else if (type === "lockchange") { document.pointerLockElement = rest.locked ? canvas : null; document.dispatch("pointerlockchange", {}); }
@@ -172,11 +173,15 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
     return { ...event, touches: same(event.touches), changedTouches: same(event.changedTouches), targetTouches: same(event.touches) };
   }
 
-  // Called whenever the program looks at its events, shows a frame or sleeps.
+  // Called whenever the program looks at its events, shows a frame or sleeps. Returns how many events arrived.
   function pump() {
-    if (pumping) return;
+    if (pumping) return 0;
     pumping = true;
-    try { receiveEvents(channel).forEach(deliver); pumpTimers(); pumpSound(); } finally { pumping = false; }
+    try {
+      const events = receiveEvents(channel);
+      events.forEach(deliver); pumpTimers(); pumpSound();
+      return events.length;
+    } finally { pumping = false; }
   }
 
   // Sleeps, but keeps the sound playing and wakes up for events, timers and Ctrl+C.
@@ -184,15 +189,14 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
   function sleep(milliseconds, untilEvent = false) {
     const end = performance.now() + milliseconds;
     for (;;) {
+      // Read before looking for events: if another one arrives after that, the wait below ends at once.
       const written = Atomics.load(control, WRITTEN);
-      pump();
-      const now = performance.now();
+      const arrived = pump(), now = performance.now();
       if (now >= end || Atomics.load(control, INTERRUPT)) return;
-      if (untilEvent && Atomics.load(control, WRITTEN) !== written) return;
-      const until = Math.min(end, nextDue(), soundNodes.length ? now + 15 : Infinity);
-      const pause = until - now;
-      if (pause > 0.2) Atomics.wait(control, WRITTEN, Atomics.load(control, WRITTEN), pause);
-      if (untilEvent && (Atomics.load(control, WRITTEN) !== written || nextDue() <= performance.now())) { pump(); return; }
+      if (untilEvent && (arrived || (forWindows && extra.length))) return;
+      const pause = Math.min(end, nextDue(), soundNodes.length ? now + 15 : Infinity) - now;
+      if (pause > 0.2) Atomics.wait(control, WRITTEN, written, pause);
+      if (untilEvent && nextDue() <= performance.now()) { pump(); return; }
     }
   }
 
@@ -251,5 +255,5 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
     return measured.get(key);
   }
 
-  return { canvas, measure, pygame, useWindows() { forWindows = true; }, pump, sleep, takeEvents: () => extra.splice(0) };
+  return { canvas, measure, pygame, hasOthers: () => extra.length > 0, useWindows() { forWindows = true; }, pump, sleep, takeEvents: () => extra.splice(0) };
 }

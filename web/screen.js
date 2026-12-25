@@ -32,6 +32,7 @@ function open(newSize) {
   size = newSize;
   if (panel.hidden) {
     panel.hidden = false;
+    byId("screen-keyboard").hidden = !touchScreen;
     canvas.focus({ preventScroll: true });
     send({ type: "focus" });
     requestAnimationFrame(show);
@@ -72,6 +73,7 @@ export function screenMessage(message) {
       open({ width: message.width, height: message.height });
       return true;
     case "close": closeWindow(); return true;
+    case "keyboard": return true;
     case "title": byId("screen-title").textContent = message.title; return true;
     case "cursor": canvas.style.cursor = message.cursor; return true;
     case "keys": programKeys = message.keys; showPad(); return true;
@@ -132,6 +134,21 @@ canvas.addEventListener("blur", () => { releaseKeys(); send({ type: "blur" }); }
 canvas.addEventListener("focus", () => send({ type: "focus" }));
 document.addEventListener("visibilitychange", () => { if (document.hidden) releaseKeys(); send({ type: "visibilitychange", hidden: document.hidden }); });
 
+// On phones, the keyboard only opens for a text field. What is typed there goes to the window.
+const field = byId("screen-input"), FILL = "  ";
+byId("screen-keyboard").onclick = () => { field.value = FILL; document.activeElement === field ? field.blur() : field.focus(); };
+field.addEventListener("input", () => {
+  const typed = field.value.length < FILL.length ? ["Backspace"] : [...field.value.slice(FILL.length)];
+  field.value = FILL;
+  for (const name of typed) { key("keydown", { key: name, code: name }); key("keyup", { key: name, code: name }); }
+});
+field.addEventListener("keydown", (event) => {
+  if (!["Enter", "Tab", "Escape"].includes(event.key) && !event.key.startsWith("Arrow")) return;
+  event.preventDefault();
+  key("keydown", event); key("keyup", event);
+});
+byId("screen-close").onclick = () => { if (run) send({ type: "close" }); else closeScreen(); };
+
 // ------------------------------------------------------------------ Mouse and touch
 
 function place(event) {
@@ -163,6 +180,29 @@ canvas.addEventListener("wheel", (event) => {
   send({ type: "wheel", ...place(event), deltaX: event.deltaX, deltaY: event.deltaY, deltaZ: 0, deltaMode: event.deltaMode });
 }, { passive: false });
 
+// In windows of tkinter and turtle a finger is the mouse. Holding it still is the right button.
+let finger = null;
+function touchAsMouse(event) {
+  const touch = event.changedTouches[0];
+  if (event.type === "touchstart") {
+    if (finger) return;
+    finger = { id: touch.identifier, x: touch.clientX, y: touch.clientY, timer: setTimeout(() => {
+      send({ type: "mouseup", ...place(touch) });
+      for (const type of ["mousedown", "mouseup"]) send({ type, ...place(touch), button: 2 });
+      finger.long = true;
+    }, 700) };
+    send({ type: "mousemove", ...place(touch) });
+    send({ type: "mousedown", ...place(touch) });
+    return;
+  }
+  const mine = [...event.changedTouches].find((one) => one.identifier === finger?.id);
+  if (!mine) return;
+  if (Math.hypot(mine.clientX - finger.x, mine.clientY - finger.y) > 8 || event.type !== "touchmove") clearTimeout(finger.timer);
+  if (event.type === "touchmove") return void send({ type: "mousemove", ...place(mine), buttons: 1 });
+  if (!finger.long) send({ type: "mouseup", ...place(mine) });
+  finger = null;
+}
+
 // While a game captures the mouse, a finger moves it by dragging, and a quick touch is a click.
 let drag = null;
 function capturedTouch(event) {
@@ -189,6 +229,7 @@ for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
     event.preventDefault();
     if (type === "touchstart") canvas.focus({ preventScroll: true });
     if (wantLock) return capturedTouch(event);
+    if (source instanceof Drawing) return touchAsMouse(event);
     const list = (touches) => [...touches].map((touch) => ({ identifier: touch.identifier, ...place(touch) }));
     send({ type, touches: list(event.touches), changedTouches: list(event.changedTouches) });
   }, { passive: false });

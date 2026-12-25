@@ -33,8 +33,9 @@
     <input type="text" id="term-input" aria-label="Entrada do programa" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
     <!-- Windows of pygame, turtle, tkinter and matplotlib -->
     <div id="screen" hidden>
-        <div id="screen-bar"><span id="screen-title"></span><button id="screen-full" class="header-btn" title="Tela cheia" aria-label="Tela cheia">⛶</button></div>
+        <div id="screen-bar"><span id="screen-title"></span><span id="screen-buttons"><button id="screen-keyboard" class="header-btn" title="Teclado" aria-label="Teclado" hidden>⌨</button><button id="screen-full" class="header-btn" title="Tela cheia" aria-label="Tela cheia">⛶</button><button id="screen-close" class="header-btn" title="Fechar a janela" aria-label="Fechar a janela">✕</button></span></div>
         <div id="screen-area"><canvas id="screen-canvas" tabindex="0" aria-label="Janela do programa"></canvas><p id="screen-hint" hidden>Clique na janela para jogar. Esc libera o mouse.</p></div>
+        <input id="screen-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Teclado para a janela">
         <div id="pad"></div>
     </div>
     <div id="pictures" hidden>

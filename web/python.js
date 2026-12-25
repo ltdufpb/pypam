@@ -39,6 +39,14 @@ export class Python {
       },
       send_file: (name, data) => { const copy = copyOf(data); post({ type: "file", name, data: copy }, [copy.buffer]); },
       send_picture: (data, kind) => { const copy = copyOf(data); post({ type: "picture", data: copy, kind }, [copy.buffer]); },
+      // Whether the student closed the window of a game.
+      asked_to_close: () => {
+        if (!dom.hasOthers()) return false;
+        python.keepInput();
+        const asked = python.others.some((event) => event.type === "close");
+        python.others = [];
+        return asked;
+      },
       events: () => { python.keepInput(); return JSON.stringify(python.others.splice(0)); },
       measure: dom.measure,
     });

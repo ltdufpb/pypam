@@ -1,14 +1,16 @@
 // Runs programs with the Python of the browser, in Node, as the page does: a worker and shared memory.
-// Usage: node node_worker.mjs < request.json. The answer is a JSON in the last line.
+// Each line received is a request in JSON, and each line returned is its answer. The process stays open because
+// it then compiles Python only once; each program still has a new worker.
 import fs from "node:fs";
+import { createInterface } from "node:readline";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { createChannel, INTERRUPT, openChannel, readOutput, sendEvent } from "../web/channel.js";
 import "../web/line.js";
 
 const site = new URL("../site/", import.meta.url);
 
-if (isMainThread) {
-  const request = JSON.parse(fs.readFileSync(0, "utf8")), channel = createChannel(44100), decoder = new TextDecoder();
+function run(request) {
+  const channel = createChannel(44100), decoder = new TextDecoder();
   const answer = { output: "", files: {}, messages: [], pictures: [], code: null };
   const worker = new Worker(new URL(import.meta.url), { workerData: { buffers: channel.buffers, request } });
   const line = new globalThis.Line({
@@ -16,8 +18,9 @@ if (isMainThread) {
     send: (text, end) => sendEvent(channel, { type: "stdin", text, end }),
     interrupt: () => { channel.control[INTERRUPT] = 2; sendEvent(channel, { type: "wake" }); },
   });
+  let finished, limit;
+  const result = new Promise((resolve) => { finished = resolve; });
   const steps = [...(request.steps || [])];
-  let ready = request.steps?.length ? false : true;
   const drain = () => {
     answer.output += decoder.decode(readOutput(channel), { stream: true });
     // Each step waits for a text, or a message, and then types or sends events.
@@ -35,18 +38,27 @@ if (isMainThread) {
   const finish = (code) => {
     drain(); clearInterval(timer);
     answer.code = code;
-    worker.terminate().then(() => process.stdout.write(`\n${JSON.stringify(answer)}\n`, () => process.exit(0)));
+    clearTimeout(limit);
+    worker.terminate().then(() => finished(answer));
   };
   worker.on("message", (message) => {
     drain();
     if (message.type === "file") answer.files[message.name] = Buffer.from(message.data).toString("base64");
     else if (message.type === "picture") answer.pictures.push({ kind: message.kind, data: Buffer.from(message.data).toString("base64") });
     else if (message.type === "end") finish(message.code);
+    // The time counts from here: Python takes longer to load when several tests run together.
+    else if (message.type === "started") limit = setTimeout(() => { answer.output += "\n[too slow]"; finish("timeout"); }, (request.seconds || 20) * 1000);
     else if (!message.buffers) answer.messages.push(message);
     else answer.messages.push({ ...message, buffers: undefined });
   });
   worker.on("error", (error) => { answer.output += `\n[worker] ${error.stack || error}`; finish("failure"); });
-  setTimeout(() => { answer.output += "\n[too slow]"; finish("timeout"); }, (request.seconds || 15) * 1000);
+  return result;
+}
+
+if (isMainThread) {
+  for await (const text of createInterface({ input: process.stdin })) {
+    process.stdout.write(`${JSON.stringify(await run(JSON.parse(text)))}\n`);
+  }
 } else {
   const { buffers, request } = workerData;
   const { Python } = await import("../web/python.js");
@@ -61,5 +73,6 @@ if (isMainThread) {
   python.putFiles([...files, { name: request.name, data: new TextEncoder().encode(request.code) }]);
   const names = python.packagesFor(request.name);
   await python.loadPackages(names, (missing, problems) => post({ type: "missing", names: missing, problems }));
+  post({ type: "started" });
   post({ type: "end", code: python.run({ name: request.name, seed: request.seed ?? 1, ...request.more }) });
 }

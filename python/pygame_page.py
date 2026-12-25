@@ -44,6 +44,8 @@ def _patch(pygame, page, look, keys):
     def pump():
         page.pump()
         look()
+        if page.asked_to_close():
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
         for kind, timer in list(timers.items()):
             to_post, interval, left, due = timer
             # A slow program finds several of the same event, as on a computer, but not without limit.

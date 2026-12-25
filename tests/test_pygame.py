@@ -109,6 +109,14 @@ channel = tone.play(); pygame.time.wait(100); print(channel.get_busy(), round(to
     assert result["output"].split() == ["44100", "True", "0.5"] and {"type": "sound"} in result["messages"]
 
 
+def test_closing_the_window(run):
+    code = """import pygame
+pygame.init(); pygame.display.set_mode((100, 100)); pygame.event.get(); print('pronto')
+while pygame.event.wait().type != pygame.QUIT: pass
+print('fim')"""
+    assert run(code, [{"after": "pronto", "events": [{"type": "close"}]}])["output"] == "pronto\nfim\n"
+
+
 def test_opengl_is_refused_with_an_explanation(run):
     assert "não tem OpenGL" in run("import pygame\npygame.display.set_mode((9, 9), pygame.OPENGL)")["output"]
 
