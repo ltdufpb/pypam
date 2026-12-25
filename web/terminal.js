@@ -121,7 +121,7 @@ async function start() {
             else if (message.type === "missing") write(`[Não foi possível baixar ${message.names.join(", ")}. Conecte-se à internet e execute de novo. Depois disso, funciona sem internet.]\n`);
             else if (message.type === "input") lastRun.inputs.push(message.line);
             else if (message.type === "picture") addPicture(message.data);
-            else if (message.type === "reading") { if (!liveScreen.has() || document.activeElement !== byId("screen-canvas")) termInput.focus(); }
+            else if (message.type === "reading") { liveScreen.asking(true); if (!liveScreen.has() || document.activeElement !== byId("screen-canvas")) termInput.focus(); }
             else if (message.type === "failure") finish(`[O Python parou: ${message.text}]`);
             else if (message.type === "end") finish(`[Status: ${message.code}]`);
             else if (liveScreen.message(message) && ["screen", "window"].includes(message.type)) byId("terminal-view").classList.add("with-screen");
@@ -139,7 +139,7 @@ async function start() {
     }
     typedLine = new Line({
         echo: write,
-        send: (text, end) => engine.send(run, {type: "stdin", text, end}),
+        send: (text, end) => { liveScreen.asking(false); engine.send(run, {type: "stdin", text, end}); },
         interrupt: () => engine.interrupt(run),
     });
     liveScreen.open(run);

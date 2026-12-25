@@ -405,6 +405,74 @@ def test_a_game_with_many_keys_on_a_phone(phone):
     assert phone.evaluate("byId('pad').offsetHeight") < 300
 
 
+PLACES = """(() => { const game = byId('screen-canvas').getBoundingClientRect(), keys = [...document.querySelectorAll('#pad button')].map((one) => one.getBoundingClientRect());
+    return {area: game.width * game.height, left: Math.min(...keys.map((one) => one.left)), right: innerWidth - Math.max(...keys.map((one) => one.right)), low: Math.min(...keys.map((one) => one.height)),
+        top: Math.min(...keys.map((one) => one.top)), bottom: innerHeight - Math.max(...keys.map((one) => one.bottom)),
+        over: keys.filter((one) => one.left < game.right && one.right > game.left && one.top < game.bottom && one.bottom > game.top).length}; })()"""
+
+
+def test_a_phone_on_its_side(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.set_viewport_size({"width": 360, "height": 800})
+    phone.start(MANY_KEYS + "\nprint(input('nome? '))\nwhile pygame.event.wait().type != pygame.QUIT: pass")
+    phone.wait_for_selector("#pad button", state="visible", timeout=60000)
+    upright = phone.evaluate(PLACES)
+    for width, larger in ((740, 1.2), (800, 1.5)):
+        phone.set_viewport_size({"width": width, "height": 360})
+        phone.until("byId('terminal').offsetHeight === 0 && document.querySelectorAll('.pad-top').length === 0")
+        time.sleep(0.3)
+        now = phone.evaluate(PLACES)
+        assert now["over"] == 0 and now["area"] > larger * upright["area"], (now, upright)     # the keys never cover the game
+        assert min(now["left"], now["right"]) >= 28 and now["bottom"] >= 20 and now["top"] > 32 and now["low"] >= 40, now
+    # The terminal comes back to answer an input(), and after the end.
+    phone.click("#screen-close")
+    phone.until("byId('terminal').offsetHeight > 0 && termText.data.includes('nome?')")
+    phone.evaluate("typedLine.type('Ana\\n')")
+    phone.until("byId('terminal').offsetHeight === 0 && termText.data.includes('Ana')")
+    phone.set_viewport_size({"width": 360, "height": 800})
+    phone.until("byId('terminal').offsetHeight > 0 && document.querySelectorAll('.pad-top').length === 1")
+    phone.set_viewport_size({"width": 800, "height": 360})
+    phone.click("#screen-close")
+    phone.finish()
+    assert phone.evaluate("byId('terminal').offsetHeight > 0 && document.querySelectorAll('#pad button').length === 0")
+
+
+def test_a_tall_game_gets_lower_keys(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.start(MANY_KEYS.replace("(320, 200)", "(300, 600)"))
+    phone.wait_for_selector("#pad.pad-low button", state="visible", timeout=60000)
+    assert phone.evaluate(PLACES)["over"] == 0
+
+
+FIGURE = """import matplotlib.pyplot as plt
+figure, axes = plt.subplots(); axes.set_title('t', loc='left')
+figure.canvas.mpl_connect('key_press_event', lambda event: print('tecla', event.key) if event.key in ('left', 'right', 'r') else None)
+plt.show()"""
+
+
+def test_buttons_of_matplotlib(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.start(FIGURE)
+    phone.until("document.querySelectorAll('#pad button').length === 3", 90)
+    for name in ("ArrowLeft", "KeyR"):
+        button = phone.locator(f"#pad button[aria-label={name}]")
+        button.dispatch_event("pointerdown", {"pointerId": 1})
+        button.dispatch_event("pointerup", {"pointerId": 1})
+    phone.until("termText.data.includes('tecla left') && termText.data.includes('tecla r')", 20)
+    # The buttons hide while the keyboard of the phone is open, and the next program does not inherit them.
+    phone.click("#screen-keyboard")
+    phone.until("byId('pad').offsetHeight === 0")
+    phone.click("#screen-close")
+    phone.finish()
+    phone.click("#back")
+    phone.start("import turtle\nturtle.onscreenclick(print)\nprint('pronto')\nturtle.mainloop()")
+    phone.until("!byId('screen').hidden && termText.data.includes('pronto')", 60)
+    assert phone.evaluate("document.querySelectorAll('#pad button').length") == 0
+
+
 def test_the_installation_notice_stays_in_the_editor(browser, server):
     context = browser.new_context(user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/605.1.15", viewport={"width": 390, "height": 660})
     page = Page(context.new_page(), server.address)

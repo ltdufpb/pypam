@@ -236,6 +236,18 @@ SYMBOLS = {" ": "space", "!": "exclam", '"': "quotedbl", "#": "numbersign", "$":
 CHARS = {"Return": "\r", "BackSpace": "\x08", "Tab": "\t", "Escape": "\x1b", "Delete": "\x7f"}
 
 
+BUTTONS = {"Up": "UP", "Down": "DOWN", "Left": "LEFT", "Right": "RIGHT", "space": "SPACE", "Return": "RETURN", "Escape": "ESCAPE", "Tab": "TAB",
+           "BackSpace": "BACKSPACE", "Delete": "DELETE", "Prior": "PAGEUP", "Next": "PAGEDOWN", "Home": "HOME", "End": "END", "Shift_L": "LSHIFT",
+           "Shift_R": "LSHIFT", "Control_L": "LCTRL", "Control_R": "LCTRL", "plus": "PLUS", "minus": "MINUS", "equal": "EQUALS", "comma": "COMMA", "period": "PERIOD"}
+
+
+def key_name(keysym):
+    """The name of the button of a key, or None."""
+    if len(keysym) == 1 and keysym.isascii() and keysym.isalnum() or re.fullmatch(r"F\d+", keysym):
+        return keysym
+    return BUTTONS.get(keysym)
+
+
 def parse_sequence(sequence):
     """Turns "<Control-Double-Button-1>" into (kind, detail, modifiers, times), one for each event of the sequence."""
     if not isinstance(sequence, str):
@@ -320,6 +332,7 @@ class App:
         self.waiting = []           # events
         self.clipboard, self.loops, self.stopped = "", 0, False
         self.default_root = None
+        self.new_keys, self.keys = True, []         # for the buttons of phones
 
     # Timers
 
@@ -591,6 +604,7 @@ class App:
             if self.size is not None:       # the last one was closed
                 self.size = self.order = self.title = self.cursor = None
                 self.sent, self.ids = {}, {}
+                self.new_keys, self.keys = True, []
                 _page.post(json.dumps({"type": "close"}))
             return
         self.arrange()
@@ -598,6 +612,12 @@ class App:
         if not self.dirty or (now - self.refreshed < 0.01 and not force and self.loops == 0):
             return
         self.dirty, self.refreshed = False, now
+        if self.new_keys:
+            self.new_keys = False
+            keys = self.used_keys()
+            if keys != self.keys:
+                self.keys = keys
+                _page.post(json.dumps({"type": "keys", "keys": keys, "window": True}))
         shown = [window for window in self.windows if window._shown]
         if not shown:
             return
@@ -634,6 +654,24 @@ class App:
         if cursor != self.cursor:
             self.cursor = cursor
             _page.post(json.dumps({"type": "cursor", "cursor": cursor}))
+
+    def used_keys(self):
+        """The keys that the program reacts to: the ones of its bindings, or, when a function receives all, the ones found in its code."""
+        found, any_key = set(), False
+        queue, every = list(self.windows), [self.bindings_all, *self.bindings_class.values()]
+        while queue:
+            widget = queue.pop()
+            every.append(widget._bindings if widget._uses_keys() else {})
+            queue += widget._children_list()
+        for bindings in every:
+            for sequence in bindings:
+                kind, detail, modifiers, _ = sequence[-1]
+                if kind in ("KeyPress", "KeyRelease") and not modifiers & ~1:
+                    any_key |= detail is None
+                    found.add(key_name(detail) if detail else None)
+        if any_key:
+            found.update(getattr(sys.modules.get("pictures"), "compared_keys", ()))
+        return sorted(found - {None})
 
     def nothing_can_happen(self):
         """Whether the windows only show something: no functions, timers or widgets to use. Then the main loop ends, and the picture stays."""
@@ -966,6 +1004,7 @@ class Misc:
         for variable, action in self._watched.values():
             variable._watchers.remove(action)
         self._alive = False
+        app.new_keys = True
         if self.master is not None:
             self.master.children.pop(self._name, None)
         if app.focus is self:
@@ -1001,6 +1040,8 @@ class Misc:
         if sequence is None:
             return tuple(bindings)
         key = parse_sequence(sequence)
+        if action is not None and key[-1][0] in ("KeyPress", "KeyRelease"):
+            app.new_keys = app.dirty = True
         if action is None:
             return "\n".join(name for name, _ in bindings.get(key, ()))
         if action == "":
@@ -1015,6 +1056,7 @@ class Misc:
 
     def unbind(self, sequence, funcid=None):
         key = parse_sequence(sequence)
+        app.new_keys = app.dirty = True
         rest = [one for one in self._bindings.get(key, ()) if funcid and one[0] != funcid]
         if rest:
             self._bindings[key] = rest
@@ -1064,6 +1106,9 @@ class Misc:
 
     def event_delete(self, virtual, *sequences):
         pass
+
+    def _uses_keys(self):
+        return True
 
     def _interactive(self):
         return any(kind != "Configure" and kind != "Destroy" for sequence in self._bindings for kind, *_ in sequence)

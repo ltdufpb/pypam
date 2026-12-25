@@ -56,6 +56,11 @@ class FigureCanvas(FigureCanvasAgg):
         functions = (one() for found in self.callbacks.callbacks.values() for one in found.values())
         return any(function is not None and not (getattr(function, "__module__", None) or "").startswith(own) for function in functions)
 
+    def takes_keys(self):
+        """Whether functions of the program receive the keys, and not only the ones of matplotlib."""
+        functions = [one() for name in ("key_press_event", "key_release_event") for one in self.callbacks.callbacks.get(name, {}).values()]
+        return any(function is not None and not (getattr(function, "__module__", None) or "").startswith("matplotlib.") for function in functions)
+
     # The window
 
     def open(self):
@@ -71,6 +76,7 @@ class FigureCanvas(FigureCanvasAgg):
         for sequence, action in {"<Motion>": self.moved, "<ButtonPress>": self.pressed, "<ButtonRelease>": self.released, "<MouseWheel>": self.wheel, "<KeyPress>": self.key,
                                  "<KeyRelease>": self.key, "<Enter>": self.entered, "<Leave>": self.left}.items():
             area.bind(sequence, action)
+        area._uses_keys = self.takes_keys
         area.focus_set()
         self.show()
 

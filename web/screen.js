@@ -6,12 +6,14 @@ const byId = (id) => document.getElementById(id);
 const panel = byId("screen"), canvas = byId("screen-canvas"), pad = byId("pad"), hint = byId("screen-hint");
 const touchScreen = matchMedia("(pointer: coarse)").matches;
 
-let run = null, source = null, game = null, size = { width: 1, height: 1 }, wantLock = false, programKeys = [];
+let run = null, source = null, game = null, size = { width: 1, height: 1 }, wantLock = false, gameKeys = [], windowKeys = [], asking = false;
+// A phone on its side: the window fills the page, between the two halves of the keys.
+const sideways = matchMedia("(orientation: landscape) and (max-height: 520px) and (pointer: coarse)");
 const send = (event) => run && globalThis.engine.send(run, event);
 
 // ------------------------------------------------------------------ What is shown
 
-export function openScreen(newRun) { closeScreen(); run = newRun; readGamepads(newRun, "[]"); }
+export function openScreen(newRun) { closeScreen(); run = newRun; gameKeys = []; windowKeys = []; asking = false; readGamepads(newRun, "[]"); }
 
 // The last picture of the window stays on the page after the program ends.
 export function endScreen() {
@@ -20,6 +22,7 @@ export function endScreen() {
   canvas.style.cursor = "";
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   stopSound();
+  arrange();
 }
 
 export function closeScreen() {
@@ -28,10 +31,15 @@ export function closeScreen() {
   setFull(false);
 }
 
+// While a window is in use, the student.css hides the rest of the page of a phone on its side, except to answer an input().
+export function setAsking(value) { asking = value; arrange(); }
+function arrange() { byId("terminal-view").classList.toggle("playing", !!run && !panel.hidden && !asking); }
+
 function open(newSize) {
   size = newSize;
   if (panel.hidden) {
     panel.hidden = false;
+    arrange();
     byId("screen-keyboard").hidden = !touchScreen;
     canvas.focus({ preventScroll: true });
     send({ type: "focus" });
@@ -42,13 +50,16 @@ function open(newSize) {
 
 function fit() {
   if (panel.hidden) return;
-  const area = byId("screen-area"), scale = Math.min(area.clientWidth / size.width, area.clientHeight / size.height);
-  const limit = source instanceof Drawing ? Math.min(scale, 1.6) : scale;
+  const area = byId("screen-area"), most = source instanceof Drawing ? 1.6 : Infinity;
+  // Lower keys, when their height is what makes the window small.
+  pad.classList.remove("pad-low");
+  pad.classList.toggle("pad-low", area.clientHeight / size.height < Math.min(area.clientWidth / size.width, most));
+  const limit = Math.min(area.clientWidth / size.width, area.clientHeight / size.height, most);
   canvas.style.width = `${Math.max(1, Math.floor(size.width * limit))}px`;
   canvas.style.height = `${Math.max(1, Math.floor(size.height * limit))}px`;
   if (source instanceof Drawing) source.resize(canvas, size, limit);
 }
-new ResizeObserver(fit).observe(byId("screen-area"));
+new ResizeObserver(() => requestAnimationFrame(fit)).observe(byId("screen-area"));
 
 function show() {
   if (panel.hidden || !source) return;
@@ -68,7 +79,7 @@ export function screenMessage(message) {
       open(message);
       return true;
     case "window":
-      if (!(source instanceof Drawing)) source = new Drawing();
+      if (!(source instanceof Drawing)) { source = new Drawing(); showPad(); }
       source.change(message);
       open({ width: message.width, height: message.height });
       return true;
@@ -76,7 +87,10 @@ export function screenMessage(message) {
     case "keyboard": return true;
     case "title": byId("screen-title").textContent = message.title; return true;
     case "cursor": canvas.style.cursor = message.cursor; return true;
-    case "keys": programKeys = message.keys; showPad(); return true;
+    case "keys":
+      if (message.window) windowKeys = message.keys; else gameKeys = message.keys;
+      showPad();
+      return true;
     case "lock": setLock(message.locked); return true;
     case "fullscreen": setFull(message.on); return true;
     case "sound": startSound(); return true;
@@ -87,8 +101,9 @@ export function screenMessage(message) {
 // The last window of tkinter closed. A game that was behind it appears again.
 function closeWindow() {
   source = game;
+  showPad();
   if (game) { canvas.width = game.image.width; canvas.height = game.image.height; return open({ width: canvas.width, height: canvas.height }); }
-  panel.hidden = true; pad.replaceChildren(); setFull(false);
+  panel.hidden = true; pad.replaceChildren(); setFull(false); arrange();
 }
 
 export const hasScreen = () => !panel.hidden;
@@ -146,6 +161,12 @@ field.addEventListener("keydown", (event) => {
   if (!["Enter", "Tab", "Escape"].includes(event.key) && !event.key.startsWith("Arrow")) return;
   event.preventDefault();
   key("keydown", event); key("keyup", event);
+});
+// Android closes its keyboard without telling the field.
+let visible = 0;
+globalThis.visualViewport?.addEventListener("resize", () => {
+  if (visualViewport.height > visible + 100 && document.activeElement === field) canvas.focus({ preventScroll: true });
+  visible = visualViewport.height;
 });
 byId("screen-close").onclick = () => { if (run) send({ type: "close" }); else closeScreen(); };
 
@@ -254,7 +275,6 @@ function setLock(locked) {
   else if (locked) askLock();
   else if (document.pointerLockElement === canvas) document.exitPointerLock();
   else send({ type: "lockchange", locked: false });
-  showPad();
 }
 function askLock() {
   // Only accepted after a click, so the first time it may be refused; the hint asks for the click.
@@ -276,47 +296,39 @@ document.addEventListener("pointerlockchange", () => {
 // ------------------------------------------------------------------ Buttons for phones, from the keys in the program
 
 const NAMED = { SPACE: [" ", "Space", "Espaço"], RETURN: ["Enter", "Enter", "Enter"], ESCAPE: ["Escape", "Escape", "Esc"], TAB: ["Tab", "Tab", "Tab"],
-  LSHIFT: ["Shift", "ShiftLeft", "Shift"], RSHIFT: ["Shift", "ShiftRight", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"] };
-const ARROWS = [["ArrowUp", "ArrowUp", "↑"], ["ArrowLeft", "ArrowLeft", "←"], ["ArrowDown", "ArrowDown", "↓"], ["ArrowRight", "ArrowRight", "→"]];
-const letter = (one) => [one.toLowerCase(), /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
+  LSHIFT: ["Shift", "ShiftLeft", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"],
+  UP: ["ArrowUp", "ArrowUp", "↑"], LEFT: ["ArrowLeft", "ArrowLeft", "←"], DOWN: ["ArrowDown", "ArrowDown", "↓"], RIGHT: ["ArrowRight", "ArrowRight", "→"],
+  PLUS: ["+", "Equal", "+"], MINUS: ["-", "Minus", "−"], EQUALS: ["=", "Equal", "="], COMMA: [",", "Comma", ","], PERIOD: [".", "Period", "."],
+  DELETE: ["Delete", "Delete", "Del"], PAGEUP: ["PageUp", "PageUp", "PgUp"], PAGEDOWN: ["PageDown", "PageDown", "PgDn"], HOME: ["Home", "Home", "Home"], END: ["End", "End", "End"] };
+for (const i of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]) NAMED[`F${i}`] = [`F${i}`, `F${i}`, `F${i}`];      // F11 is full screen, which has its button
+const SAME = { RSHIFT: "LSHIFT", RCTRL: "LCTRL", KP_ENTER: "RETURN", KP_PLUS: "PLUS", KP_MINUS: "MINUS" };
+const letter = (one) => [one, /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
 
-// The buttons are a keyboard split in two, one half for each thumb, with only the keys that the game uses, in their usual
-// places. The numbers and Esc are above, across the whole width.
+// The buttons are a keyboard split in two, one half for each thumb, with only the keys that the program uses, in their
+// usual places. The numbers, Esc and the less common ones are above.
 const LEFT = ["qwert", "asdfg", "zxcvb"], RIGHT = ["yuiop", "hjkl", "nm"];
+const ABOVE = ["ESCAPE", ..."1234567890", ...Object.keys(NAMED).filter((name) => /^F\d/.test(name)), "HOME", "END", "PAGEUP", "PAGEDOWN", "MINUS", "PLUS", "EQUALS", "COMMA", "PERIOD", "DELETE", "BACKSPACE"];
+const some = (row) => row.some(Boolean);
+const inRows = (list, width) => Array.from({ length: Math.ceil(list.length / width) }, (_, i) => list.slice(i * width, (i + 1) * width));
 
 function showPad() {
+  if (pad.childElementCount) releaseKeys();     // the button that is being pressed is about to disappear
   pad.replaceChildren();
-  if (!touchScreen || !run) return;
-  const used = new Set(programKeys);
-  if (used.has("LSHIFT")) used.delete("RSHIFT");
-  const has = (name) => used.has(name) && name, arrows = ["UP", "LEFT", "DOWN", "RIGHT"].some(has);
-
-  // Left half: letters one below the other as in the keyboard, without the columns that nobody uses.
-  const columns = [0, 1, 2, 3, 4].filter((i) => LEFT.some((row) => has(row[i])));
-  const rows = LEFT.map((row) => columns.map((i) => has(row[i])));
-  const shift = has("LSHIFT") || has("RSHIFT"), space = has("SPACE"), side = [has("TAB"), false, shift, has("LCTRL")];
-  if (shift && !rows[2].some(Boolean)) [side[1], side[2]] = [shift, false];
-  const last = arrows || !columns.length ? space : false;     // without arrows, the other thumb is free for it
-  const left = [...rows, []].map((row, i) => [side[i], ...row]).filter((row, i) => row.some(Boolean) || (i === 3 && last));
-  const width = Math.max(columns.length, last ? 2 : 0), bar = last && left.at(-1);
-
-  // Right half: the letters, and the arrows below them.
-  const right = [[...RIGHT[0]].filter(has), [...RIGHT[1]].filter(has).concat(has("RETURN") || [])];
-  if (right[0].length + right[1].length <= 3) right.splice(0, 2, right.flat());
-  const low = [...RIGHT[2]].filter(has), across = has("LEFT") || has("RIGHT"), along = has("UP") || has("DOWN");
-  if (across && along) right.push([low[0], has("UP"), low[1]], [has("LEFT"), has("DOWN"), has("RIGHT")]);
-  else if (across) right.push(low, [has("LEFT"), has("RIGHT")]);
-  else if (along) right.push([...low, has("UP")], [has("DOWN")]);
-  else right.push(low, space && !last ? [space] : []);
-
-  const top = [has("ESCAPE"), ..."1234567890", has("BACKSPACE")].filter((name) => name && used.has(name));
-  const halves = [half("pad-left", left, width + (side.some(Boolean) ? 1 : 0), side.some(Boolean) ? 0 : 1), half("pad-right", right.filter((row) => row.some(Boolean)), space && !last ? 2 : 0, 0)];
-  if (bar) {
-    const button = padButton(NAMED.SPACE);
-    button.style.gridRow = left.length;
-    button.style.gridColumn = `${bar[0] ? 2 : 1} / -1`;
-    halves[0].append(button);
+  const used = new Map();     // "a" and "A" are one button
+  for (const name of source instanceof Drawing ? windowKeys : gameKeys) {
+    const place = SAME[name] || (name.length === 1 ? name.toLowerCase() : name);
+    if (used.get(place) !== place) used.set(place, SAME[name] || name);
   }
+  if (!touchScreen || !run || !used.size) return;
+  const has = (name) => used.get(name) || false, arrows = some(["UP", "LEFT", "DOWN", "RIGHT"].map(has)), above = ABOVE.map(has).filter(Boolean);
+
+  // Letters of the left half, one below the other as in the keyboard, without the columns that nobody uses.
+  const columns = [0, 1, 2, 3, 4].filter((i) => LEFT.some((row) => has(row[i])));
+  const letters = LEFT.map((row) => columns.map((i) => has(row[i])));
+  const space = has("SPACE"), last = arrows || !columns.length ? space : false;     // without arrows, the other thumb is free for it
+  const right = rightHalf(has, space && !last);
+  const [left, top] = sideways.matches ? [tallHalf(has, letters.filter(some), above, last), []] : [wideHalf(has, letters, last), above];
+
   if (top.length) {
     const line = document.createElement("div"), places = top.length > 8 ? Math.ceil(top.length / 2) : top.length;
     line.className = "pad-top";
@@ -324,31 +336,64 @@ function showPad() {
     line.append(...top.map(keyButton));
     pad.append(line);
   }
+  const halves = [half("pad-left", left), half("pad-right", right)], count = halves.reduce((sum, one) => sum + Number(one.dataset.columns), 0);
   pad.append(...halves);
-  const keys = halves.reduce((sum, one) => sum + Number(one.dataset.columns), 0);
-  pad.style.setProperty("--keys", keys);
-  pad.classList.toggle("pad-tight", keys > 6);
+  pad.style.setProperty("--keys", count);
+  pad.style.setProperty("--rows", Math.max(left.length, right.length));
+  pad.classList.toggle("pad-tight", count > 6);
   setTimeout(fit, 0);
 }
+sideways.addEventListener("change", showPad);
 
-// Each row is a list of names, with nothing in the empty places. The right half is aligned to the right.
-function half(name, rows, columns, skipped) {
-  const element = document.createElement("div");
-  const count = Math.max(columns, ...rows.map((row) => row.length - skipped), 0);
+// The left half of an upright phone: Tab, Shift and Ctrl beside the letters, and the space bar below.
+function wideHalf(has, letters, space) {
+  const shift = has("LSHIFT"), side = [has("TAB"), false, shift, has("LCTRL")];
+  if (shift && !some(letters[2])) [side[1], side[2]] = [shift, false];
+  const rows = [...letters, []].map((row, i) => [...(some(side) ? [side[i]] : []), ...row]);
+  if (space) rows[3] = [...(some(side) ? [side[3]] : []), space];
+  return rows.filter(some);
+}
+
+// The left half of a phone on its side: everything above or below the letters, as narrow as its height allows.
+function tallHalf(has, letters, above, space) {
+  const low = [has("LSHIFT"), has("LCTRL"), space].filter(Boolean), first = [...above, has("TAB")].filter(Boolean);
+  const most = Math.floor((innerHeight - 64) / 46);
+  for (let width = Math.max(1, letters[0]?.length || 0); ; width++) {
+    const rows = [...inRows(first, width), ...letters, ...inRows(low, width)];
+    if (rows.length <= most || width >= 5) return rows;
+  }
+}
+
+function rightHalf(has, space) {
+  const rows = [[...RIGHT[0]].map(has).filter(Boolean), [...RIGHT[1], "RETURN"].map(has).filter(Boolean)], low = [...RIGHT[2]].map(has).filter(Boolean);
+  if (rows[0].length + rows[1].length <= 3) rows.splice(0, 2, rows.flat());
+  const across = has("LEFT") || has("RIGHT"), along = has("UP") || has("DOWN");
+  if (across && along) rows.push([low[0], has("UP"), low[1]], [has("LEFT"), has("DOWN"), has("RIGHT")]);
+  else if (across) rows.push(low, [has("LEFT"), has("RIGHT")]);
+  else if (along) rows.push([...low, has("UP")], [has("DOWN")]);
+  else rows.push(low, space ? ["SPACE"] : []);
+  return rows.filter(some);
+}
+
+// Each row is a list of names, with nothing in the empty places. The right half is aligned to the right, and the space bar
+// takes the rest of its row.
+function half(name, rows) {
+  const element = document.createElement("div"), alone = rows.some((row) => row.length === 1 && row[0] === "SPACE");
+  const count = Math.max(0, alone && !sideways.matches ? 2 : 0, ...rows.map((row) => row.length));
   element.className = name;
   element.dataset.columns = count;
   element.style.gridTemplateColumns = `repeat(${count}, var(--key))`;
   rows.forEach((row, y) => row.forEach((key, x) => {
     if (!key) return;
-    const button = keyButton(key), shift = name === "pad-right" ? count - row.length : -skipped;
+    const button = keyButton(key), start = key !== "SPACE" && name === "pad-right" ? count - row.length : 0;
     button.style.gridRow = y + 1;
-    button.style.gridColumn = key === "SPACE" ? "1 / -1" : x + shift + 1;
+    button.style.gridColumn = key === "SPACE" ? `${x + 1} / -1` : x + start + 1;
     element.append(button);
   }));
   return element;
 }
 
-const keyButton = (name) => padButton(ARROWS.find((arrow) => arrow[0] === `Arrow${name[0]}${name.slice(1).toLowerCase()}`) || NAMED[name] || letter(name));
+const keyButton = (name) => padButton(NAMED[name] || letter(name));
 
 function padButton([name, code, label]) {
   const button = document.createElement("button");
@@ -393,4 +438,4 @@ function stopSound() {
 }
 canvas.addEventListener("pointerdown", () => { if (player && audio.state !== "running") audio.resume().catch(() => {}); });
 
-Object.assign(globalThis, { liveScreen: { open: openScreen, end: endScreen, close: closeScreen, message: screenMessage, has: hasScreen, prepareSound, focus: () => canvas.focus({ preventScroll: true }) } });
+Object.assign(globalThis, { liveScreen: { open: openScreen, end: endScreen, close: closeScreen, message: screenMessage, asking: setAsking, has: hasScreen, prepareSound, focus: () => canvas.focus({ preventScroll: true }) } });

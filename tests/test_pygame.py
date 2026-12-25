@@ -164,3 +164,5 @@ def test_keys_for_the_buttons_of_phones(run):
         assert {"type": "keys", "keys": expected} in run(start + more)["messages"]
     result = run("import pygame\npygame.display.set_mode((9, 9))\nALL = [pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d]")
     assert {"type": "keys", "keys": ["LEFT", "RIGHT", "a", "d"]} in result["messages"]
+    result = run("import pygame\npygame.display.set_mode((9, 9))\nkey = pygame.K_2\nprint(pygame.K_1 <= key <= pygame.K_4)")
+    assert {"type": "keys", "keys": ["1", "2", "3", "4"]} in result["messages"]

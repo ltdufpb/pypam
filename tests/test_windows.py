@@ -188,3 +188,40 @@ def update(i):
     
 a = FuncAnimation(figure, update, frames=5, interval=20, repeat=False); plt.show(); print(frames[-1], 'fim')""", seconds=60)
     assert result["output"].endswith("4 fim\n"), result["output"]
+
+
+def buttons(result):
+    assert result["code"] == 0, result["output"]
+    return [message["keys"] for message in result["messages"] if message["type"] == "keys"]
+
+
+def test_keys_for_the_buttons_of_phones(run):
+    """The keys come from what the program uses, whatever the library."""
+    turtle = "import turtle\nscreen = turtle.Screen()\nscreen.onkey(print, 'Up'); screen.onkeypress(print, 'a'); screen.onkey(screen.bye, 'q'); screen.listen(); print('pronto')\nturtle.mainloop()"
+    assert buttons(run(turtle, [{"after": "pronto", "events": keys("q")}]))[-1] == ["UP", "a", "q"]
+    tkinter = START + "root.bind('<Left>', print); root.bind('<space>', print); root.bind('<Control-s>', print); root.bind('<Button-1>', print); root.bind('+', print)\n%sready(); root.destroy()"
+    assert buttons(run(tkinter % ""))[-1] == ["LEFT", "PLUS", "SPACE"]
+    more = "def key(event):\n    if event.keysym in ('Right', 'Return'): print('left', 'b')\nroot.bind('<Key>', key)\n"
+    assert buttons(run(tkinter % more))[-1] == ["LEFT", "PLUS", "RETURN", "RIGHT", "SPACE"]
+    assert buttons(run(START + "tk.Button(root, text='Up').pack(); ready(); root.destroy()")) == []
+
+
+FIGURE = """import matplotlib.pyplot as plt
+figure, axes = plt.subplots(figsize=(4, 3), dpi=80); axes.set_title('t', loc='left'); axes.plot([1, 2], color='g')
+MOVES = {'up': 1, 'down': -1}
+def move(name):
+    if name in MOVES: print(MOVES[name])
+def key(event):
+    name = event.key or ''
+    if name in list('123'): print(name)
+    elif name.lower() == 'r': print('b' == 'c')
+    move(name)
+    if name == 'escape': plt.close()
+figure.canvas.mpl_connect('%s', key); print('pronto'); plt.show()"""
+
+
+def test_keys_of_matplotlib_for_the_buttons_of_phones(run):
+    result = run(FIGURE % "key_press_event", [{"message": "window", "events": keys("ArrowUp", "2", "Escape")}], seconds=60)
+    assert buttons(result) == [["1", "2", "3", "DOWN", "ESCAPE", "UP", "r"]] and lines(result) == ["1", "2"]
+    result = run(FIGURE.replace("key(event):", "key(event):\n    plt.close(); return") % "button_press_event", [{"message": "window", "events": click(50, 50)}], seconds=60)
+    assert buttons(result) == []        # the program does not receive the keyboard

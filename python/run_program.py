@@ -120,7 +120,7 @@ def prepare_modules(files, name):
     import event_loop
     event_loop.install()
     import pictures
-    pictures.install()
+    pictures.install(imports.compared_keys(os.path.join(FOLDER, name)))
     pygame_page.install(_page, files.look, imports.keys_used(os.path.join(FOLDER, name)))
 
 

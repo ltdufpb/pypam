@@ -12,7 +12,12 @@ import _page
 SHARPER = 1.5       # times the resolution of a figure, for the screens of phones
 
 
-def install():
+compared_keys = ()      # the ones that functions of the program look for in the events of a window
+
+
+def install(keys):
+    global compared_keys
+    compared_keys = keys
     os.environ["MPLBACKEND"] = "module://figure_window"
     sys.meta_path.insert(0, _Finder())
 
