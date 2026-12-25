@@ -69,28 +69,32 @@ static inline v128_t blend(v128_t s, v128_t d, v128_t a, v128_t colors, v128_t c
 }
 
 static inline v128_t load_some(const uint8_t *from, int pixels) {
+    if (pixels == 2) return wasm_v128_load64_zero(from);
     v128_t all = wasm_i32x4_splat(0);
     if (pixels > 2) all = wasm_v128_load32_lane(from + 8, all, 2);
     if (pixels > 1) all = wasm_v128_load32_lane(from + 4, all, 1);
     return wasm_v128_load32_lane(from, all, 0);
 }
 static inline void store_some(uint8_t *to, v128_t all, int pixels) {
+    if (pixels == 2) { wasm_v128_store64_lane(to, all, 0); return; }
     wasm_v128_store32_lane(to, all, 0);
     if (pixels > 1) wasm_v128_store32_lane(to + 4, all, 1);
     if (pixels > 2) wasm_v128_store32_lane(to + 8, all, 2);
 }
 
-/* Walks over the pixels. BODY receives s and d (the pixels to draw), and gives d the result. */
+/* Walks over the pixels. BODY receives s and d (the pixels to draw), and gives d the result. `beyond` marks the
+ * places without a pixel at the end of a row. Games such as those like DOOM draw images just 2 pixels wide. */
 #define SDL_AREA const int width = info->dst_w, height = info->dst_h, src_skip = info->src_skip, dst_skip = info->dst_skip;
 #define EACH_PIXEL(BODY) \
+    const v128_t missing = wasm_i32x4_make(0, (width & 3) > 1 ? 0 : -1, (width & 3) > 2 ? 0 : -1, -1); \
     for (int y = height; y > 0; y--, src += src_skip, dst += dst_skip) { \
         int left = width; \
         for (; left >= 4; left -= 4, src += 16, dst += 16) { \
-            v128_t s = wasm_v128_load(src), d; \
+            const v128_t beyond = wasm_i32x4_splat(0); v128_t s = wasm_v128_load(src), d; (void)beyond; \
             { BODY(wasm_v128_load(dst), wasm_v128_store(dst, d)) } \
         } \
         if (left > 0) { \
-            v128_t s = load_some(src, left), d; \
+            const v128_t beyond = missing; v128_t s = load_some(src, left), d; (void)beyond; \
             { BODY(load_some(dst, left), store_some(dst, d, left)) } \
             src += 4 * left; dst += 4 * left; \
         } \
@@ -109,7 +113,7 @@ __attribute__((export_name("pixel"))) void pixel(Blit *info) {
 #define PIXEL_BODY(LOAD, STORE) \
     v128_t only_alpha = wasm_v128_and(s, alpha_from); \
     if (wasm_v128_any_true(only_alpha)) { \
-        if (left >= 4 && wasm_i32x4_all_true(wasm_i32x4_eq(only_alpha, alpha_from))) { \
+        if (wasm_i32x4_all_true(wasm_v128_or(wasm_i32x4_eq(only_alpha, alpha_from), beyond))) { \
             d = wasm_v128_or(wasm_i8x16_swizzle(s, colors), alpha_place); STORE; \
         } else { \
             v128_t before = LOAD; \
@@ -158,7 +162,7 @@ static inline void pixel_common(Blit *info, int reversed) {
     if (wasm_v128_any_true(only_alpha)) { \
         if (reversed) s = wasm_i8x16_shuffle(s, s, 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15); \
         v128_t opaque = wasm_i32x4_eq(only_alpha, alpha_mask); \
-        if (left >= 4 && wasm_i32x4_all_true(opaque)) { d = s; STORE; } \
+        if (wasm_i32x4_all_true(wasm_v128_or(opaque, beyond))) { d = s; STORE; } \
         else { \
             v128_t before = LOAD, a = wasm_u32x4_shr(only_alpha, 24); \
             v128_t alpha = wasm_i32x4_add(a, wasm_u32x4_shr(wasm_i32x4_mul(wasm_u32x4_shr(before, 24), wasm_v128_xor(a, full)), 8)); \
@@ -257,7 +261,7 @@ __attribute__((export_name("pygame_blit"))) int pygame_blit(Surface *from, Rect 
         v128_t alpha = wasm_i8x16_swizzle(s, spread); \
         if (whole != 255) alpha = times_255(alpha, alpha_of_all); \
         s = wasm_i8x16_swizzle(s, colors); \
-        if (left >= 4 && wasm_i8x16_all_true(wasm_i8x16_eq(alpha, full))) { d = wasm_v128_or(s, alpha_place); STORE; } \
+        if (wasm_i8x16_all_true(wasm_v128_or(wasm_i8x16_eq(alpha, full), beyond))) { d = wasm_v128_or(s, alpha_place); STORE; } \
         else { \
             v128_t before = LOAD; \
             v128_t mixed = wasm_v128_and(pygame_mix(s, before, alpha), color_places); \

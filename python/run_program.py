@@ -16,6 +16,7 @@ import types
 
 import _page
 import imports
+import pygame_page
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDER = "/app"
@@ -78,7 +79,10 @@ class Files:
 def packages_for(name, known):
     """The packages, among the known ones, that a program and the student's own modules import."""
     known = json.loads(known)
-    return json.dumps(sorted({known[module] for module in imports.used_by(os.path.join(FOLDER, name)) if module in known}))
+    found = {known[module] for module in imports.used_by(os.path.join(FOLDER, name)) if module in known}
+    if "pygame-ce" in found and any(file.lower().endswith(pygame_page.OTHER_IMAGES) for _, _, files in os.walk(FOLDER) for file in files):
+        found.add("pillow")
+    return json.dumps(sorted(found))
 
 
 def prepare_terminal():
@@ -117,7 +121,6 @@ def prepare_modules(files, name):
     event_loop.install()
     import pictures
     pictures.install()
-    import pygame_page
     pygame_page.install(_page, files.look, imports.keys_used(os.path.join(FOLDER, name)))
 
 

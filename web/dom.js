@@ -79,7 +79,19 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
   Object.assign(page, { document, screen });
   Object.assign(globalThis, { window: page, document, screen });
   const activation = { isActive: true, hasBeenActive: true };
-  try { Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true }); } catch {}
+  let gamepads = [];
+  try {
+    Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
+    Object.defineProperty(navigator, "getGamepads", { value: () => gamepads, configurable: true });
+  } catch {}
+
+  function changeGamepads(pads) {
+    const before = gamepads;
+    gamepads = [];
+    for (const pad of pads) gamepads[pad.index] = { ...pad, timestamp: performance.now(), buttons: pad.buttons.map((value) => ({ pressed: value > 0.5, value })) };
+    gamepads.forEach((gamepad, index) => { if (!before[index]) page.dispatch("gamepadconnected", { gamepad }); });
+    before.forEach((gamepad, index) => { if (!gamepads[index]) page.dispatch("gamepaddisconnected", { gamepad }); });
+  }
 
   // ---------------------------------------------------------------- Sound
 
@@ -162,6 +174,7 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
     else if (type === "lockchange") { document.pointerLockElement = rest.locked ? canvas : null; document.dispatch("pointerlockchange", {}); }
     else if (type === "mouseup") { page.dispatch(type, rest); document.dispatch(type, rest); canvas.dispatch(type, rest); }
     else if (/^(mouse|wheel|touch)/.test(type)) canvas.dispatch(type, withTouches(rest));
+    else if (type === "gamepads") changeGamepads(rest.pads);
     else if (type === "focus" || type === "blur") page.dispatch(type, rest);
     else if (type === "visibilitychange") { document.hidden = rest.hidden; document.visibilityState = rest.hidden ? "hidden" : "visible"; document.dispatch(type, {}); }
     else if (type === "resize") { Object.assign(page, { innerWidth: rest.width, innerHeight: rest.height }); page.dispatch(type, {}); }

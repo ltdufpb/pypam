@@ -11,7 +11,7 @@ const send = (event) => run && globalThis.engine.send(run, event);
 
 // ------------------------------------------------------------------ What is shown
 
-export function openScreen(newRun) { closeScreen(); run = newRun; }
+export function openScreen(newRun) { closeScreen(); run = newRun; readGamepads(newRun, "[]"); }
 
 // The last picture of the window stays on the page after the program ends.
 export function endScreen() {
@@ -148,6 +148,16 @@ field.addEventListener("keydown", (event) => {
   key("keydown", event); key("keyup", event);
 });
 byId("screen-close").onclick = () => { if (run) send({ type: "close" }); else closeScreen(); };
+
+// Game controllers have no events: the page looks at them before each frame.
+function readGamepads(played, before) {
+  if (run !== played || !navigator.getGamepads) return;
+  const pads = [...navigator.getGamepads()].filter(Boolean).map(({ index, id, mapping, connected, axes, buttons }) => (
+    { index, id, mapping, connected, axes: axes.map((value) => Math.round(value * 1000) / 1000), buttons: buttons.map(({ value }) => value) }));
+  const now = JSON.stringify(pads);
+  if (now !== before) send({ type: "gamepads", pads });
+  requestAnimationFrame(() => readGamepads(played, now));
+}
 
 // ------------------------------------------------------------------ Mouse and touch
 
@@ -291,7 +301,7 @@ function padButton([name, code, label]) {
   button.setAttribute("aria-label", code);
   button.className = `pad-${label.length > 1 ? "word" : "key"}`;
   const press = (type) => (event) => { event.preventDefault(); if (type === "keydown" || held.has(code)) key(type, { key: name, code }); button.classList.toggle("pressed", type === "keydown"); };
-  button.addEventListener("pointerdown", (event) => { button.setPointerCapture?.(event.pointerId); press("keydown")(event); });
+  button.addEventListener("pointerdown", (event) => { press("keydown")(event); try { button.setPointerCapture(event.pointerId); } catch {} });
   for (const type of ["pointerup", "pointercancel"]) button.addEventListener(type, press("keyup"));
   button.addEventListener("contextmenu", (event) => event.preventDefault());
   return button;

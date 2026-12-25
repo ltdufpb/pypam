@@ -9,7 +9,7 @@
 
 const KINDS = ["pixel", "pixel_same", "pixel_reversed", "surface", "surface_key", "surface_same"];
 const STACK = 65536;
-// pygame_Blit in pygame-ce 2.5.7 for Pyodide 314: number and size, found with a profile. See tests/test_blit.mjs.
+// pygame_Blit in pygame-ce 2.5.7 for Pyodide 314: number and size, found with a profile. tests/test_pygame.py checks it.
 const PYGAME_BLIT = { number: 1655, bytes: 68599, parameters: 5 };
 
 // Inserts at the start of a function: if (table[slot](the same parameters)) return 0;

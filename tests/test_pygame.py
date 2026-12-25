@@ -19,7 +19,7 @@ def test_fast_drawing_gives_the_same_colors(run):
     with ThreadPoolExecutor() as pool:
         slow, fast = pool.map(lambda slow: run(code, slow=slow, seconds=90), (True, False))
     slow, fast = slow["output"].splitlines(), fast["output"].splitlines()
-    assert slow[-1] == fast[-1] == "total 23604"
+    assert slow[-1] == fast[-1] == "total 26152"
     different = [(a, b) for a, b in zip(slow, fast) if a != b]
     assert not different, different[:10]
 
@@ -115,6 +115,39 @@ pygame.init(); pygame.display.set_mode((100, 100)); pygame.event.get(); print('p
 while pygame.event.wait().type != pygame.QUIT: pass
 print('fim')"""
     assert run(code, [{"after": "pronto", "events": [{"type": "close"}]}])["output"] == "pronto\nfim\n"
+
+
+def test_other_images_fonts_and_clipboard(run):
+    import io
+    from PIL import Image
+    data = io.BytesIO()
+    Image.new("RGBA", (4, 3), (10, 20, 30, 128)).save(data, "WEBP", lossless=True)
+    code = """import os
+os.environ['SDL_VIDEODRIVER'] = 'dummy'
+import pygame, pygame.freetype
+pygame.init()
+print(pygame.image.load('a.webp').get_at((0, 0)), pygame.image.load(open('a.webp', 'rb')).get_size())
+print(pygame.font.SysFont('Arial', 20).size('a')[0] > 5, pygame.freetype.Font(None, 20).get_rect('a').width > 5)
+pygame.scrap.put_text('ação'); print(pygame.scrap.get_text(), pygame.joystick.get_count())
+try: pygame.image.load('a.txt')
+except pygame.error as error: print(error)"""
+    output = run(code, files={"a.webp": data.getvalue(), "a.txt": "x"})["output"].splitlines()
+    assert output == ["Color(10, 20, 30, 128) (4, 3)", "True True", "ação 0", "Unsupported image format"]
+
+
+def test_game_controllers(run):
+    code = """import pygame
+pygame.init(); pygame.display.set_mode((100, 100)); print('pronto')
+while True:
+    event = pygame.event.wait()
+    if event.type == pygame.JOYDEVICEADDED: stick = pygame.joystick.Joystick(event.device_index); print(stick.get_numaxes(), stick.get_numbuttons())
+    if event.type == pygame.JOYBUTTONDOWN: print('botão', event.button, round(stick.get_axis(0), 2))
+    if event.type == pygame.JOYDEVICEREMOVED: break
+print('fim')"""
+    pad = {"index": 0, "id": "Controle", "mapping": "", "connected": True, "axes": [0, 0], "buttons": [0, 0, 0]}
+    events = [{"type": "gamepads", "pads": pads} for pads in ([pad], [{**pad, "axes": [0.5, 0], "buttons": [0, 1, 0]}], [])]
+    result = run(code, [{"after": "pronto", "events": events[:1]}, {"after": "2 3", "events": events[1:2]}, {"after": "botão", "events": events[2:]}])
+    assert result["output"] == "pronto\n2 3\nbotão 1 0.5\nfim\n"
 
 
 def test_opengl_is_refused_with_an_explanation(run):

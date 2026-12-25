@@ -6,14 +6,14 @@ const files = new URL("./pyodide/", import.meta.url).href;
 const send = self.postMessage.bind(self);
 let loading = null;
 
-async function load({ buffers, size }) {
+async function load({ buffers, size, hashSeed }) {
   const [{ loadPyodide }, sources, fastBlit] = await Promise.all([
     import("./pyodide/pyodide.mjs"),
     fetch("./python.json").then((response) => response.json()),
     // Browsers without SIMD refuse this file, and pygame then uses its own functions.
     fetch("./blit.wasm").then((response) => response.arrayBuffer()).then((bytes) => WebAssembly.compile(bytes)).catch(() => null),
   ]);
-  const python = await Python.load({ channel: openChannel(buffers), post: send, loadPyodide, files, sources, fastBlit, size });
+  const python = await Python.load({ channel: openChannel(buffers), post: send, loadPyodide, files, sources, fastBlit, size, hashSeed });
   hideStorage();
   send({ type: "ready" });
   return python;

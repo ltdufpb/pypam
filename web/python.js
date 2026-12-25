@@ -10,13 +10,13 @@ const copyOf = (proxy) => {
 };
 
 export class Python {
-  // files: address of Pyodide's folder. sources: the contents of python.json.
-  static async load({ channel, post, loadPyodide, files, sources, fastBlit, size }) {
+  // files: address of Pyodide's folder. sources: the contents of python.json. hashSeed: decides the order of sets.
+  static async load({ channel, post, loadPyodide, files, sources, fastBlit, size, hashSeed = 1 }) {
     const python = new Python();
     const dom = installDom(channel, post, { fastBlit, size });
     const pyodide = await loadPyodide({
       indexURL: files, lockFileURL: files + "pyodide-lock.json",
-      env: { HOME: "/home/aluno", LANG: "pt_BR.UTF-8", MPLCONFIGDIR: "/tmp/matplotlib", PYTHONDONTWRITEBYTECODE: "1" },
+      env: { HOME: "/home/aluno", LANG: "pt_BR.UTF-8", MPLCONFIGDIR: "/tmp/matplotlib", PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: String(hashSeed) },
     });
     Object.assign(python, { channel, post, dom, pyodide, input: [], ended: false });
     pyodide.canvas.setCanvas2D(dom.canvas);

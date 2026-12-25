@@ -26,7 +26,7 @@ for a in M:
   for b in M:
     for flags in (0,1,2,3,4,5,6,7,8,9,16,17,18):
         for kind in ("random","edges","opaque","clear"):
-            for w in (1,3,4,7,33):
+            for w in (1,2,3,4,7,33):
                 check(f"{a}>{b} f{flags} {kind} w{w}",make(a,w+2,5,kind),make(b,w+3,7,"edges" if w%2 else "random"),(1,2),(1,1,w,4),flags)
         for alpha,key in ((None,True),(100,False),(128,False),(100,True),(0,False),(255,False),(1,True)):
             s=make(a,19,5,"edges"); d=make(b,22,7,"random")
