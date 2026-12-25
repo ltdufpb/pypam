@@ -1,48 +1,49 @@
-"""Records the student's program inside the container, with the recorder of the visualizer."""
+"""Records the student's program step by step, with the recorder of the visualizer."""
 
 import importlib.util
 import json
 import os
+import random
 import shutil
 import sys
 import tempfile
+import time
 
-import channel
-import guard
+import _page
 
-FOLDER = "/app"
-RECORDER = "/recorder/trace-program.py"
-
-
-class Result:
-    """Where the recorder prints the recording."""
-
-    def __init__(self, talk):
-        self.talk, self.parts = talk, []
-
-    def write(self, text):
-        self.parts.append(text)
-
-    def flush(self):
-        if self.parts:
-            data = "".join(self.parts).encode("utf-8", errors="replace")
-            self.parts.clear()
-            self.talk.send("recording", data)
+RECORDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorder")
+STEPS = 1500
+PICTURES = 300      # drawings are seen after each step up to this number, and then at intervals
 
 
-talk = channel.Channel()
-request = talk.receive(FOLDER)
-if request["pictures"]:
-    shutil.copytree("/opt/matplotlib", os.environ["MPLCONFIGDIR"], dirs_exist_ok=True)
-sys.path[0] = os.path.dirname(RECORDER)
-spec = importlib.util.spec_from_file_location("trace_program", RECORDER)
-recorder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(recorder)
-sys.argv = [RECORDER, os.path.join(FOLDER, request["name"]), "--files", FOLDER,
-            "--inputs", json.dumps(request["inputs"]), "--max-steps", str(request["steps"]),
-            "--every-picture", str(request["every"]), "--random-seed", str(request["seed"])]
-sys.stdout = Result(talk)
-guard.install(FOLDER, tempfile.gettempdir())
-for name in ("channel", "guard"):
-    del sys.modules[name]       # the student may have files with these names
-recorder.main()
+def record(request):
+    """Runs the program again, with the same lines typed, files and random numbers, and sends the recording."""
+    sys.path.insert(0, RECORDER)
+    os.environ.update(DISPLAY="page", MPLBACKEND="module://program_pictures.matplotlib_window")
+    spec = importlib.util.spec_from_file_location("trace_program", os.path.join(RECORDER, "trace-program.py"))
+    recorder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(recorder)
+    import program_pictures
+
+    class Pictures(program_pictures.Pictures):
+        """Windows are drawn by the page, so their pictures are drawings (SVG)."""
+
+        def keep(self, data, kind, name=""):
+            return super().keep(data, "svg" if data.startswith(b"<svg") else kind, name)
+
+        @staticmethod
+        def grab(widget):
+            import tkinter
+            return tkinter._svg() or b"<svg xmlns='http://www.w3.org/2000/svg'/>"
+
+    # The files that the program saves go to a copy.
+    folder = os.path.join(tempfile.mkdtemp(), "app")
+    shutil.copytree("/app", folder)
+    path = os.path.join("/app", request["name"])
+    os.chdir(os.path.dirname(os.path.join(folder, request["name"])))
+    sleep = time.sleep
+    time.sleep = lambda seconds: sleep(min(seconds, 0.02))      # the pauses are not in the recording
+    random.seed(request["seed"])
+    result = recorder.record(path, request["inputs"], STEPS, False, lambda nodes: Pictures(folder, nodes, PICTURES))
+    _page.send_recording(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8", errors="replace"))
+    return 0

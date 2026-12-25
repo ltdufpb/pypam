@@ -108,6 +108,11 @@ async function openFile(name) {
 
 // A file saved by a program, which replaces the one with the same name
 async function receiveFile(name, data) {
+    if (typeof name !== "string" || !validName(name) || !(data instanceof Uint8Array)) return;
+    const others = (await listFiles()).filter((file) => file.name !== name);
+    if (others.length >= MAX_FILES || others.reduce((total, file) => total + file.data.length, data.length) > MAX_BYTES) {
+        return alert(`"${name}" não foi guardado: o limite para todos os arquivos é de ${MAX_BYTES / 2 ** 20} MB.`);
+    }
     if (await writeFile(name, data) && name === current) edit(name, asText(data) ?? "");
 }
 
@@ -247,12 +252,13 @@ const downloadFolder = async (path) => save(`${path.slice(0, -1).split("/").pop(
 
 // Receives files, folders and ZIP files, which become folders.
 async function receiveUpload(chosen) {
+    const hidden = ({name}) => name.split("/").some((part) => part.startsWith(".") || part === "__pycache__" || part === "__MACOSX");
     const received = [];
     for (const file of chosen) {
         const path = file.webkitRelativePath || file.name, data = new Uint8Array(await file.arrayBuffer());
         if (!/\.zip$/i.test(path)) { received.push({name: path, data}); continue; }
         try {
-            const inside = await openZip(data, MAX_BYTES), tops = new Set(inside.map(({name}) => name.split("/")[0]));
+            const inside = (await openZip(data, MAX_BYTES)).filter((item) => !hidden(item)), tops = new Set(inside.map(({name}) => name.split("/")[0]));
             // Files loose in the ZIP go to a folder with its name.
             const base = tops.size === 1 && inside.every(({name}) => name.includes("/")) ? "" : `${file.name.replace(/\.zip$/i, "")}/`;
             received.push(...inside.map(({name, data: content}) => ({name: base + name, data: content})));
@@ -260,7 +266,6 @@ async function receiveUpload(chosen) {
             alert(`Não foi possível abrir "${file.name}": ${error.message}`);
         }
     }
-    const hidden = ({name}) => name.split("/").some((part) => part.startsWith(".") || part === "__pycache__" || part === "__MACOSX");
     const accepted = received.filter((item) => !hidden(item)).map(({name, data}) => ({name: folder + name, data}));
     const refused = accepted.find(({name}) => !validName(name));
     if (refused) return alert(`O nome "${refused.name}" não é aceito. Renomeie o arquivo e envie de novo.`);

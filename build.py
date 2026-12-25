@@ -107,7 +107,7 @@ def build():
     (new / "python.json").write_text(json.dumps(sources, ensure_ascii=False))
     (new / "visualizer").mkdir()
     for path in (visualizer / "web").iterdir():
-        if path.is_file():
+        if path.name.startswith("visualizer"):
             shutil.copy(path, new / "visualizer")
 
     # The list of files, which the service worker uses to keep them on the device and to update only what changed.

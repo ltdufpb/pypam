@@ -21,10 +21,10 @@ function resetTermInput() {
     sentLine = [];
 }
 
-let line = null;        // what is being typed: see line.js
+let typedLine = null;       // see line.js
 
 function type(data) {
-    if (running && !running.over) line.type(data);
+    if (running && !running.over) typedLine.type(data);
 }
 
 function syncTermInput() {
@@ -86,6 +86,7 @@ async function start() {
                 return;
             }
             if (run !== running) return;    // the student has already left this execution
+            if (message.type === "started") lastRun.unrecorded = message.packages.includes("pygame-ce");
             if (["download", "started", "end", "failure"].includes(message.type)) { clearTimeout(waiting); status(""); }
             if (message.type === "download") status(`Baixando ${message.names.join(", ")} (${(message.size / 1e6).toFixed(1).replace(".", ",")} MB), só na primeira vez…`);
             else if (message.type === "missing") write(`[Não foi possível baixar ${message.names.join(", ")}. Conecte-se à internet e execute de novo. Depois disso, funciona sem internet.]\n`);
@@ -99,6 +100,7 @@ async function start() {
     });
     function finish(text) {
         lastRun.output = termText.data;
+        lastRun.finished = true;
         write(`\n\n${text}`);
         cursor.remove();
         byId("replay").disabled = lastRun.unrecorded;
@@ -106,7 +108,7 @@ async function start() {
         termInput.blur();
         liveScreen.end();
     }
-    line = new Line({
+    typedLine = new Line({
         echo: write,
         send: (text, end) => engine.send(run, {type: "stdin", text, end}),
         interrupt: () => engine.interrupt(run),
@@ -130,8 +132,10 @@ function status(text) {
 
 // Adds text to the terminal; a backspace erases the last character
 function write(text) {
+    text = text.slice(-TERMINAL_SHOWN);
     let shownText = "";
-    for (const char of text) {
+    if (!/[\r\b\x7f]/.test(text)) shownText = text;
+    else for (const char of text) {
         if (char === "\r") continue;
         if (char !== "\b" && char !== "\x7f") shownText += char;
         else if (shownText) shownText = shownText.slice(0, -1);

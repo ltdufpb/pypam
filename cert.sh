@@ -1,5 +1,5 @@
 #!/bin/bash
-# Manages the PyPAM TLS certificate (Let's Encrypt) and the nginx setup that serves it.
+# Manages the PyPAM 2 TLS certificate (Let's Encrypt) and the nginx setup that serves it.
 # Supported systems: Debian 13+ and Ubuntu 24.04+.
 #
 # Run './cert.sh help' for the commands and their options.
@@ -10,14 +10,14 @@ PROG="$(basename "$0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Certbot lineage name: certificate files live in /etc/letsencrypt/live/$CERT_NAME/
-CERT_NAME="pypam"
+CERT_NAME="pypam2"
 WEBROOT="/var/www/certbot"
-SERVER_NAME_SNIPPET="/etc/nginx/snippets/pypam-server-name.conf"
+SERVER_NAME_SNIPPET="/etc/nginx/snippets/pypam2-server-name.conf"
 RENEWAL_CONF="/etc/letsencrypt/renewal/$CERT_NAME.conf"
 LOCAL_CERT="/etc/letsencrypt/live/$CERT_NAME/cert.pem"
-PYPAM_SITE="/etc/nginx/sites-enabled/pypam"
-BOOTSTRAP_SITE="/etc/nginx/sites-enabled/pypam-acme-bootstrap.conf"
-CRON_FILE="/etc/cron.d/certbot-pypam"
+PYPAM_SITE="/etc/nginx/sites-enabled/pypam2"
+BOOTSTRAP_SITE="/etc/nginx/sites-enabled/pypam2-acme-bootstrap.conf"
+CRON_FILE="/etc/cron.d/certbot-pypam2"
 DEPLOY_HOOK="/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh"
 
 # DOMAIN and EMAIL are read only from the config file (never from options or the environment)
@@ -112,7 +112,7 @@ RESTORE_PYPAM_SITE=""
 cleanup_bootstrap() {
     rm -f "$BOOTSTRAP_SITE"
     if [ -n "$RESTORE_PYPAM_SITE" ]; then
-        ln -sf /etc/nginx/sites-available/pypam "$PYPAM_SITE"
+        ln -sf /etc/nginx/sites-available/pypam2 "$PYPAM_SITE"
         RESTORE_PYPAM_SITE=""
     fi
     if nginx -t -q 2> /dev/null; then
@@ -170,8 +170,8 @@ issue_certificate() {
 
 install_nginx_site() {
     echo "==> Installing nginx configuration..."
-    cp "$SCRIPT_DIR/nginx/pypam.conf" /etc/nginx/sites-available/pypam
-    ln -sf /etc/nginx/sites-available/pypam "$PYPAM_SITE"
+    cp "$SCRIPT_DIR/nginx/pypam2.conf" /etc/nginx/sites-available/pypam2
+    ln -sf /etc/nginx/sites-available/pypam2 "$PYPAM_SITE"
     nginx -t
     systemctl enable nginx
     reload_or_start_nginx
@@ -262,9 +262,6 @@ cmd_install() {
     install_nginx_site
     setup_renewal
 
-    echo "==> Restarting PyPAM service..."
-    systemctl restart pypam
-
     if [ -z "$no_check" ]; then
         echo ""
         echo "==> Checking the certificate in use..."
@@ -272,7 +269,7 @@ cmd_install() {
     fi
 
     echo ""
-    echo "Done! PyPAM is now available at: https://$DOMAIN"
+    echo "Done! PyPAM 2 is now available at: https://$DOMAIN"
 }
 
 cmd_renew() {
@@ -414,7 +411,7 @@ cmd_help() {
             cat << EOF
 Usage: $PROG <command> [options]
 
-Manages the PyPAM TLS certificate (Let's Encrypt) and the nginx setup that serves it.
+Manages the PyPAM 2 TLS certificate (Let's Encrypt) and the nginx setup that serves it.
 
 Commands:
   install   Install nginx and certbot, obtain the certificate, configure nginx and
@@ -434,10 +431,10 @@ EOF
             cat << EOF
 Usage: sudo $PROG install [options]
 
-Sets up HTTPS for PyPAM: installs nginx and certbot if missing, obtains the Let's Encrypt
-certificate with the webroot method (stored as '$CERT_NAME'), installs nginx/pypam.conf,
-configures automatic renewal, removes obsolete certificates from older setups, restarts
-PyPAM and checks the certificate being served.
+Sets up HTTPS for PyPAM 2: installs nginx and certbot if missing, obtains the Let's Encrypt
+certificate with the webroot method (stored as '$CERT_NAME'), installs nginx/pypam2.conf,
+configures automatic renewal, removes obsolete certificates from older setups
+and checks the certificate being served.
 
 DOMAIN and EMAIL (for the Let's Encrypt account) are read only from the configuration file.
 

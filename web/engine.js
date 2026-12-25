@@ -11,7 +11,7 @@ class Engine {
     const channel = createChannel(this.sampleRate);
     const worker = new Worker("./worker.js", { type: "module" });
     const made = { worker, channel, decoder: new TextDecoder(), failed: null, onmessage: null };
-    worker.onmessage = ({ data }) => (made.onmessage ? made.onmessage(data) : data.type === "failure" && (made.failed = data));
+    worker.onmessage = ({ data }) => data?.type && (made.onmessage ? made.onmessage(data) : data.type === "failure" && (made.failed = data));
     worker.onerror = (event) => { event.preventDefault(); const data = { type: "failure", text: event.message }; made.onmessage ? made.onmessage(data) : (made.failed = data); };
     const { width, height } = globalThis.screen;
     worker.postMessage({ type: "load", buffers: channel.buffers, size: { width: Math.max(width, height), height: Math.min(width, height) } });
@@ -23,11 +23,14 @@ class Engine {
     const run = Object.assign(this.prepare(), { over: false });
     this.spare = null;
     run.channel.control[SOUND_RATE] = this.sampleRate;
+    let next = 0;
     const drain = () => {
-      const bytes = readOutput(run.channel), text = run.decoder.decode(bytes, { stream: true });
+      const start = performance.now(), bytes = readOutput(run.channel), text = run.decoder.decode(bytes, { stream: true });
       if (text) handlers.output(text);
+      // With endless output, the page keeps most of its time to attend to the student.
+      next = start + 5 * (performance.now() - start);
     };
-    const timer = setInterval(drain, 25);
+    const timer = setInterval(() => { if (performance.now() >= next) drain(); }, 25);
     run.onmessage = (data) => {
       if (run.over && data.type !== "file") return;
       drain();  // Text written before the message comes before it.

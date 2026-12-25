@@ -1,8 +1,9 @@
-// The step-by-step view of the last execution. The server runs the program again, with the same
-// lines typed, files and random numbers, and records each step for the visualizer.
+// The step-by-step view of the last execution. The program runs again, with the same lines typed,
+// files and random numbers, and each step is recorded for the visualizer.
 //
 // The recording is kept, with the step the student is at, until discardReplay().
-let replay = null;      // {request, run, recording, drawn}
+const REPLAY_LIMIT = 90000;     // milliseconds
+let replay = null;      // {request, run, recording, drawn, limit}
 
 function notice(text) {
     const made = document.createElement("p");
@@ -13,47 +14,46 @@ function notice(text) {
 
 function openReplay() {
     showView("replay-view");
-    if (!replay) recordReplay(lastRun);
+    if (!replay?.recording && !replay?.request) recordReplay(lastRun);
     else if (replay.recording && !replay.drawn) drawReplay();
 }
 
 function closeReplay() { showView("terminal-view"); }
 
 function discardReplay() {
-    replay?.request.abort();
+    clearTimeout(replay?.limit);
+    if (replay?.request) engine.stop(replay.request);
     replay = null;
     byId("replay-host").replaceChildren();
 }
 
-async function recordReplay(run) {
-    const made = replay = {request: new AbortController(), run, recording: null, drawn: false};
+function recordReplay(run) {
+    const made = replay = {request: null, run, recording: null, drawn: false};
+    const fail = (text) => {
+        if (made !== replay) return;
+        discardReplay();        // the button tries again
+        byId("replay-host").replaceChildren(notice(text));
+    };
     byId("replay-host").replaceChildren(notice("Gravando o passo a passo…"));
-    let problem = "Não foi possível mostrar o passo a passo. Tente de novo.";
-    try {
-        const {name, code, files, inputs, seed} = run;
-        const response = await fetch("/replay", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({name, code, files, inputs, seed}),
-            signal: made.request.signal,
-        });
-        if (made !== replay) return;        // discarded while it was being recorded
-        if (response.status === 403) return showLogin();
-        const answer = await response.json();
-        if (made !== replay) return;
-        if (response.ok) {
-            made.recording = answer;
-            // The visualizer needs the size of the screen: a hidden view is drawn when it opens
-            if (byId("replay-view").style.display !== "none") drawReplay();
-            return;
-        }
-        problem = answer.msg || problem;
-    } catch (error) {
-        if (made !== replay) return;
-        console.error(error);
-    }
-    replay = null;      // the button tries again
-    byId("replay-host").replaceChildren(notice(problem));
+    const {name, files, inputs, seed} = run;
+    let output = "";
+    made.request = engine.run({replay: true, name, files, inputs, seed}, {
+        output: (text) => { output += text; },
+        message: (message) => {
+            if (made !== replay) return;        // discarded while it was being recorded
+            if (message.type === "recording") {
+                made.recording = JSON.parse(new TextDecoder().decode(message.data));
+                // The visualizer needs the size of the screen: a hidden view is drawn when it opens
+                if (byId("replay-view").style.display !== "none") drawReplay();
+            } else if (["end", "failure"].includes(message.type)) {
+                clearTimeout(made.limit);
+                made.request = null;
+                if (output || message.text) console.error(output || message.text);
+                if (!made.recording) fail("Não foi possível mostrar o passo a passo deste programa.");
+            }
+        },
+    });
+    made.limit = setTimeout(() => fail("O programa demora demais para o passo a passo. Tente com menos repetições."), REPLAY_LIMIT);
 }
 
 function drawReplay() {

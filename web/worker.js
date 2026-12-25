@@ -21,14 +21,19 @@ async function load({ buffers, size }) {
 
 // A program received from someone else must not reach the other files kept in this browser.
 function hideStorage() {
-  for (const name of ["indexedDB", "BroadcastChannel", "WebSocket", "EventSource", "WebTransport", "Worker"]) {
+  for (const name of ["indexedDB", "BroadcastChannel", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker", "caches", "CacheStorage"]) {
     for (let owner = self; owner; owner = Object.getPrototypeOf(owner)) delete owner[name];
   }
   for (const name of ["storage", "serviceWorker", "locks"]) Object.defineProperty(navigator, name, { value: undefined });
 }
 
-// Tells which packages will be downloaded. The service worker keeps them after the first time.
-async function announce(python, names) {
+// Packages stay on the device after they are used for the first time. The program itself does not see this storage:
+// it could change the files of PyPAM.
+const storage = self.caches, download = self.fetch.bind(self);
+const PACKAGES = "pypam2-packages";
+self.fetch = async (address, options) => (await storage.match(String(address.url || address), { cacheName: PACKAGES })) || download(address, options);
+
+async function keepPackages(python, names) {
   const { packages } = python.pyodide.lockfile, needed = new Set(), queue = [...names];
   while (queue.length) {
     const name = queue.pop();
@@ -36,18 +41,24 @@ async function announce(python, names) {
     needed.add(name);
     queue.push(...packages[name].depends.map((one) => one.toLowerCase().replace(/[-_.]+/g, "-")));
   }
-  let size = 0;
-  for (const name of needed) if (!await caches.match(files + packages[name].file_name)) size += packages[name].size;
-  if (size) send({ type: "download", names, size });
+  const kept = await storage.open(PACKAGES), missing = [];
+  for (const name of needed) if (!await kept.match(files + packages[name].file_name)) missing.push(packages[name]);
+  if (!missing.length) return;
+  let left = missing.reduce((sum, one) => sum + one.size, 0);
+  send({ type: "download", names, size: left });
+  await Promise.all(missing.map(async (one) => {
+    await kept.put(files + one.file_name, await download(files + one.file_name));
+    send({ type: "download", names, size: left -= one.size });
+  }));
 }
 
 async function run(request) {
   const python = await loading;
   python.putFiles(request.files);
   const names = python.packagesFor(request.name);
-  await announce(python, names).catch(() => {});
+  await keepPackages(python, names).catch(() => {});  // Without space, or without internet: the loading below tells.
   const ready = await python.loadPackages(names, (missing) => send({ type: "missing", names: missing }));
-  send({ type: "started" });
+  send({ type: "started", packages: names });
   if (!ready) return send({ type: "end", code: 1 });
   const { files: _, ...rest } = request;
   send({ type: "end", code: python.run(rest) });

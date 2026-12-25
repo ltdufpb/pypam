@@ -1,0 +1,387 @@
+"""The whole page in a real browser, at the sizes of a phone and of a computer.
+
+BROWSER=firefox or BROWSER=webkit runs them in another one.
+"""
+
+import http.server
+import io
+import json
+import os
+import threading
+import time
+import zipfile
+from functools import partial
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Error, sync_playwright
+
+import serve
+
+KIND = os.getenv("BROWSER", "chromium")
+
+
+class Server:
+    """The server of serve.py, which can also disappear, as the internet does."""
+
+    def __init__(self, site=serve.SITE):
+        self.site, self.requests = site, []
+        outer = self
+
+        class Handler(serve.Handler):
+            def do_GET(self):
+                outer.requests.append(self.path)
+                super().do_GET()
+        self.http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=site))
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.address = f"http://localhost:{self.http.server_port}/"
+
+    def stop(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+
+@pytest.fixture(scope="session")
+def browser():
+    with sync_playwright() as playwright:
+        options = {"executable_path": "/usr/bin/chromium"} if KIND == "chromium" and Path("/usr/bin/chromium").exists() else {}
+        made = getattr(playwright, KIND).launch(**options)
+        yield made
+        made.close()
+
+
+@pytest.fixture(scope="session")
+def server():
+    made = Server()
+    yield made
+    made.stop()
+
+
+class Page:
+    def __init__(self, page, address):
+        self.page, self.errors, self.answers, self.dialogs = page, [], [], []
+        page.on("pageerror", lambda error: self.errors.append(str(error)))
+        page.on("dialog", self.answer)
+        page.goto(address)
+        page.wait_for_selector("#editor-view", state="visible")
+
+    def answer(self, dialog):
+        self.dialogs.append(dialog.message)
+        answer = self.answers.pop(0) if self.answers else None
+        dialog.accept(answer) if answer else dialog.accept()
+
+    def __getattr__(self, name):
+        return getattr(self.page, name)
+
+    def until(self, expression, seconds=40):
+        limit = time.monotonic() + seconds
+        while time.monotonic() < limit:
+            try:
+                if self.page.evaluate(expression):
+                    return
+            except Error as error:      # the page was opening again
+                if "context was destroyed" not in str(error):
+                    raise
+            time.sleep(0.05)
+        raise AssertionError(f"waited for {expression}; terminal: {self.output()[-1500:]!r}; errors: {self.errors}")
+
+    def write(self, code):
+        self.page.evaluate("(code) => { setEditorText(code); scheduleSave(); }", code)
+
+    def output(self):
+        return self.page.evaluate("termText.data")
+
+    def start(self, code=None):
+        if code is not None:
+            self.write(code)
+        self.page.click("#run")
+
+    def finish(self, seconds=40):
+        self.until("termText.data.includes('[Status:') || termText.data.includes('[O Python parou')", seconds)
+        return self.output()
+
+    def run(self, code, seconds=40):
+        self.start(code)
+        return self.finish(seconds)
+
+    def files(self):
+        return self.page.evaluate("listFiles().then((files) => files.map((file) => file.name).sort())")
+
+
+@pytest.fixture(params=["computer", "phone"])
+def both(browser, server, request):
+    yield from opened(browser, server, request.param == "phone")
+
+
+@pytest.fixture
+def page(browser, server):
+    yield from opened(browser, server, False)
+
+
+@pytest.fixture
+def phone(browser, server):
+    yield from opened(browser, server, True)
+
+
+def opened(browser, server, small):
+    options = {"viewport": {"width": 390, "height": 780}, "has_touch": True, "device_scale_factor": 2} if small else {"viewport": {"width": 1280, "height": 800}}
+    if small and KIND != "firefox":
+        options["is_mobile"] = True
+    context = browser.new_context(**options)
+    made = Page(context.new_page(), server.address)
+    yield made
+    context.close()
+    assert not made.errors
+
+
+def zipped(files):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return data.getvalue()
+
+
+def test_input_output_and_steps(both):
+    both.start("nome = input('Nome: ')\nfor i in range(2):\n    print('Olá,', nome, i)")
+    both.until("termText.data.includes('Nome:')")
+    both.keyboard.type("Zés")
+    both.keyboard.press("Backspace")
+    both.keyboard.press("Enter")
+    assert both.finish() == "Nome: Zé\nOlá, Zé 0\nOlá, Zé 1\n\n\n[Status: 0]"
+    both.click("#replay")
+    both.until("!!replay?.drawn")
+    recording = both.evaluate("replay.recording")
+    assert recording["output"] == "Nome: Zé\nOlá, Zé 0\nOlá, Zé 1\n" and len(recording["steps"]) > 4
+    both.click("#replay-back")
+    both.click("#back")
+    assert both.is_visible("#editor-view")
+    # Nothing goes past the sides of the screen.
+    assert both.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_interrupting_and_leaving(page):
+    page.start("import time\nopen('a.txt', 'w').write('x')\nprint('começou')\nwhile True: time.sleep(0.01)")
+    page.until("termText.data.includes('começou')")
+    page.keyboard.press("Control+c")
+    assert "KeyboardInterrupt" in page.finish() and page.output().endswith("[Status: 130]")
+    page.click("#back")
+    page.start("open('b.txt', 'w').write('x')\nprint('começou')\nwhile True: pass")
+    page.until("termText.data.includes('começou')")
+    page.click("#back")
+    page.until("listFiles().then((files) => files.some((file) => file.name === 'b.txt'))", 5)
+
+
+def test_endless_output_does_not_freeze_the_page(page):
+    page.start("i = 0\nwhile True:\n    print(i); i += 1")
+    page.until("termText.data.length > 100000")
+    start = time.monotonic()
+    page.click("#back")
+    assert page.is_visible("#editor-view") and time.monotonic() - start < 3
+    assert "ainda funciona" in page.run("print('ainda funciona')")
+
+
+def test_too_much_memory_and_recursion(page):
+    assert "MemoryError" in page.run("a = []\nwhile True: a.append(bytearray(50_000_000))")
+    page.click("#back")
+    assert "RecursionError" in page.run("def f(): f()\nf()")
+
+
+def test_files_folders_and_zip(page):
+    page.click("#file-button")
+    page.set_input_files("#upload", {"name": "jogo.zip", "mimeType": "application/zip", "buffer": zipped(
+        {"jogo/main.py": "import os, ajuda\nprint(ajuda.x, open('dados/n.txt').read(), os.getcwd())\nopen('dados/novo.txt', 'w').write('ok')", "jogo/ajuda.py": "x = 7",
+         "jogo/dados/n.txt": "Ação", "jogo/.git/config": "x", "__MACOSX/jogo/._main.py": "x"})})
+    page.until("current === 'jogo/main.py'")
+    page.start()
+    assert page.finish().startswith("7 Ação /app/jogo\n")
+    page.until("listFiles().then((files) => files.length === 5)")
+    project = ["jogo/ajuda.py", "jogo/dados/n.txt", "jogo/dados/novo.txt", "jogo/main.py"]
+    assert page.files() == [*project, "programa.py"]
+    page.click("#back")
+    page.click("#file-button")
+    page.click("button[aria-label='Abrir a pasta dados/']")
+    page.until("document.querySelectorAll('#file-list li').length === 2")
+    page.click("#folder-path button")
+    page.click("#folder-path button")
+    with page.expect_download() as download:
+        page.click("button[aria-label='Baixar a pasta jogo/']")
+    with zipfile.ZipFile(download.value.path()) as archive:
+        assert archive.testzip() is None and sorted(archive.namelist()) == project and archive.read("jogo/dados/n.txt").decode() == "Ação"
+    page.click("button[aria-label='Excluir a pasta jogo/']")
+    page.until("listFiles().then((files) => !files.some((file) => file.name.startsWith('jogo/')))")
+
+
+def test_new_file_rename_and_reload(page):
+    page.click("#file-button")
+    page.answers = ["soma"]
+    page.click("#new-file")
+    page.until("current === 'soma.py'")
+    page.write("print(1 + 1)")
+    page.click("#file-button")
+    page.answers = ["conta.py"]
+    page.click("button[aria-label='Renomear soma.py']")
+    page.until("current === 'conta.py'")
+    page.reload()
+    page.until("typeof current === 'string' && current === 'conta.py'")
+    page.start()
+    assert page.finish().startswith("2\n")
+
+
+def test_pictures(page):
+    page.run("import matplotlib.pyplot as plt\nfor i in range(3):\n    plt.plot([1, i])\n    plt.show()", 60)
+    assert page.inner_text("#picture-count") == "3 de 3"
+    page.keyboard.press("ArrowLeft")
+    assert page.inner_text("#picture-count") == "2 de 3"
+    page.click("#replay")
+    page.until("!!replay?.drawn", 60)
+    assert page.evaluate("replay.recording.pictures.length") == 3
+
+
+CLICKS = """import tkinter as tk
+root = tk.Tk(); root.geometry('300x200')
+tk.Button(root, text='A', command=lambda: print('botão')).place(x=0, y=0, width=300, height=100)
+entry = tk.Entry(root); entry.place(x=0, y=100, width=300, height=40)
+entry.bind('<Return>', lambda event: (print(entry.get()), root.destroy()))
+entry.bind('<B1-Motion>', lambda event: print('arrastou'))
+print('pronto'); root.mainloop()"""
+
+
+def test_clicks_in_a_window(both):
+    both.start(CLICKS)
+    both.until("liveScreen.has()")
+    box = both.locator("#screen-canvas").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 4
+    touch = both.evaluate("matchMedia('(pointer: coarse)').matches")
+    both.touchscreen.tap(x, y) if touch else both.mouse.click(x, y)
+    both.until("termText.data.includes('botão')")
+    y = box["y"] + box["height"] * 0.6
+    if touch:
+        both.touchscreen.tap(x, y)
+        both.click("#screen-keyboard")
+    else:
+        both.mouse.click(x, y)
+    both.keyboard.type("Oi")
+    both.keyboard.press("Enter")
+    assert "Oi\n" in both.finish()
+
+
+GAME = """import pygame, random
+pygame.init()
+screen = pygame.display.set_mode((640, 360))
+clock = pygame.time.Clock()
+x, frames = 300, 0
+pygame.mixer.Sound(buffer=bytes(40000)).play()
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT: running = False
+        if event.type == pygame.MOUSEBUTTONDOWN: print('clique', event.pos)
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE: print('pulo')
+    if pygame.key.get_pressed()[pygame.K_RIGHT]: x += 5
+    screen.fill((20, 30, 60)); pygame.draw.rect(screen, (250, 200, 0), (x, 100, 40, 40)); pygame.display.flip(); clock.tick(60); frames += 1
+print('fim', x > 300, clock.get_fps() > 40)"""
+
+
+def test_a_game(page):
+    page.start(GAME)
+    page.until("liveScreen.has()", 60)
+    box = page.locator("#screen-canvas").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.keyboard.press("Space")
+    page.keyboard.down("ArrowRight")
+    time.sleep(1)
+    page.keyboard.up("ArrowRight")
+    page.click("#screen-close")
+    output = page.finish()
+    x, y = eval(output.splitlines()[0].removeprefix("clique "))
+    assert abs(x - 320) < 3 and abs(y - 180) < 3 and "pulo" in output and "fim True True" in output
+    assert page.is_disabled("#replay")
+
+
+def test_a_game_on_a_phone(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.start(GAME)
+    phone.until("document.querySelectorAll('#pad button').length === 5", 60)     # four arrows and the space bar
+    for name in ("Space", "ArrowRight"):
+        button = phone.locator(f"#pad button[aria-label={name}]")
+        button.dispatch_event("pointerdown", {"pointerId": 1})
+        time.sleep(0.5)
+        button.dispatch_event("pointerup", {"pointerId": 1})
+    phone.click("#screen-close")
+    assert "pulo" in phone.finish() and "fim True" in phone.output()
+
+
+def test_a_program_cannot_reach_other_places(page):
+    """Programs received from someone else must not send the student's files anywhere, nor change PyPAM."""
+    output = page.run("""import js
+from pyodide.code import run_js
+for name in ('indexedDB', 'caches', 'BroadcastChannel', 'WebSocket', 'Worker'):
+    print(name, hasattr(js, name))
+print('XMLHttpRequest')
+for address in ('https://example.com/', 'http://127.0.0.1:1/'):
+    try:
+        run_js(f"(() => {{ const r = new XMLHttpRequest(); r.open('GET', '{address}', false); r.send(); return r.status; }})()"); print('SAIU')
+    except Exception as error: print('bloqueado')
+try:
+    run_js("importScripts('https://example.com/x.js')"); print('SAIU')
+except Exception as error: print('bloqueado')
+import urllib.request
+try: urllib.request.urlopen('https://example.com/', timeout=3); print('SAIU')
+except Exception as error: print('bloqueado')
+""")
+    assert output.count("True") == 0 and output.count("bloqueado") == 4 and "SAIU" not in output, output
+
+
+def test_messages_of_a_program_cannot_break_the_page(page):
+    page.run("""import js, json
+from pyodide.code import run_js
+run_js("postMessage({type: 'file', name: '../../x', data: new Uint8Array(1)}); postMessage({type: 'file', name: '.oculto', data: 5}); postMessage({type: 'title', title: '<img src=x onerror=alert(1)>'}); postMessage(null)")
+print('fim')""")
+    assert page.files() == ["programa.py"] and not page.dialogs
+
+
+@pytest.mark.skipif(KIND == "webkit", reason="Playwright's WebKit does not keep service workers after closing")
+def test_without_internet(browser):
+    server = Server()
+    context = browser.new_context()
+    page = Page(context.new_page(), server.address)
+    page.until("document.documentElement.dataset.offline === 'ready'")
+    assert "[1 2]" in page.run("import numpy as np\nprint(np.array([1, 2]))")
+    server.stop()
+    page.close()
+    page = Page(context.new_page(), server.address)
+    assert "[3 4]" in page.run("import numpy as np\nprint(np.array([3, 4]))")
+    page.click("#replay")
+    page.until("!!replay?.drawn")
+    page.click("#replay-back")
+    page.click("#back")
+    output = page.run("import sympy")
+    assert "Não foi possível baixar sympy" in output and "Conecte-se à internet" in output
+    assert not page.errors
+    context.close()
+
+
+@pytest.mark.skipif(KIND != "chromium", reason="one browser is enough")
+def test_a_new_version_enters_when_the_page_opens(browser, tmp_path):
+    import shutil
+    site = tmp_path / "site"
+    shutil.copytree(serve.SITE, site, ignore=shutil.ignore_patterns("*.whl", "*.gz"))
+    server, context = Server(site), browser.new_context()
+    page = Page(context.new_page(), server.address)
+    page.until("document.documentElement.dataset.offline === 'ready'")
+    page.reload()
+    page.until("!!navigator.serviceWorker.controller")
+    index, worker = (site / "index.html").read_text(), (site / "sw.js").read_text()
+    files = json.loads(worker.split("const FILES = ", 1)[1].split(";", 1)[0])
+    (site / "index.html").write_text(index.replace("<title>", "<title>Novo "))
+    (site / "sw.js").write_text(worker.replace(files["index.html"], "0" * 16))
+    server.requests.clear()
+    page.reload()
+    page.until("navigator.serviceWorker.getRegistration().then((one) => !!one.waiting)")
+    assert [path for path in server.requests if "sw.js" not in path] == ["/index.html"]     # only what changed
+    page.reload()
+    page.until("document.title.startsWith('Novo')")
+    context.close()
+    server.stop()

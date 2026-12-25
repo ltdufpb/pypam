@@ -38,6 +38,7 @@ export class Python {
         post(message);
       },
       send_file: (name, data) => { const copy = copyOf(data); post({ type: "file", name, data: copy }, [copy.buffer]); },
+      send_recording: (data) => { const copy = copyOf(data); post({ type: "recording", data: copy }, [copy.buffer]); },
       send_picture: (data, kind) => { const copy = copyOf(data); post({ type: "picture", data: copy, kind }, [copy.buffer]); },
       // Whether the student closed the window of a game.
       asked_to_close: () => {

@@ -21,6 +21,10 @@ PLAIN = shutil.which("python3.14") or sys.executable
 
 # name: (program, what is typed, text that appears before typing)
 PROGRAMS = {
+    "asyncio": ("import asyncio\nasync def f(n):\n    await asyncio.sleep(n / 50)\n    print('fim', n)\n    return n * 2\n"
+                "async def main():\n    print(await asyncio.gather(f(3), f(1), f(2)))\n    print(await asyncio.to_thread(sum, [1, 2]))\n"
+                "    try:\n        await asyncio.wait_for(asyncio.sleep(9), 0.02)\n    except TimeoutError:\n        print('demorou')\n"
+                "asyncio.run(main())\nasyncio.run(f(0))", "", None),
     "input": ("nome = input('Nome: ')\nidade = int(input('Idade: '))\nprint(f'{nome} tem {idade}')", "José\n20\n", "Nome:"),
     "conversion_error": ("int(input('N: '))", "abc\n", "N:"),
     "loop_until": ("while (x := input('> ')) != 'sair':\n    print(x.upper())", "a\nção\nsair\n", ">"),

@@ -113,6 +113,8 @@ def prepare_modules(files, name):
         raise RuntimeError("O PyPAM 2 não executa threads (módulo threading).")
     threading.Thread.start = start
 
+    import event_loop
+    event_loop.install()
     import pictures
     pictures.install()
     import pygame_page
@@ -148,7 +150,7 @@ def run(request):
     sys.modules["__main__"] = module
     sys.argv = [path]
     sys.path[:] = [folder] + [item for item in sys.path if item not in ("", HERE)] + [HERE]
-    for hidden in ("imports", "run_program", "pygame_page"):
+    for hidden in ("event_loop", "imports", "run_program", "pygame_page"):
         sys.modules.pop(hidden, None)       # the student may have files with these names
     random.seed(request["seed"])
 
@@ -169,6 +171,13 @@ def run(request):
     except Stopped:
         files.send()
     return code
+
+
+def record(request):
+    """Records a program for the step-by-step view."""
+    import replay_program
+    prepare_terminal()
+    return execute(lambda: replay_program.record(json.loads(request)))
 
 
 def execute(action):

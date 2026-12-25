@@ -23,11 +23,12 @@ function run(request) {
   const steps = [...(request.steps || [])];
   const drain = () => {
     answer.output += decoder.decode(readOutput(channel), { stream: true });
-    // Each step waits for a text, or a message, and then types or sends events.
+    // Each step waits for a text, a message or some seconds, and then types or sends events.
     while (steps.length) {
-      const { after, message, type, events, stop } = steps[0];
+      const { after, message, pause, type, events, stop } = steps[0];
       if (after && !answer.output.includes(after)) break;
       if (message && !answer.messages.some((one) => one.type === message)) break;
+      if (pause && performance.now() < (steps[0].until ??= performance.now() + pause * 1000)) break;
       steps.shift();
       if (type) line.type(type);
       for (const event of events || []) sendEvent(channel, event);
