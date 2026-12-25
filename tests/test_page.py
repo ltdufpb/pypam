@@ -411,6 +411,12 @@ def test_the_installation_notice_stays_in_the_editor(browser, server):
     context.close()
 
 
+def test_the_installation_notice_is_easy_to_read(page):
+    page.evaluate("dispatchEvent(new Event('beforeinstallprompt', {cancelable: true}))")
+    text, close, button = (page.locator(f"#install {one}").bounding_box() for one in ("span", ".header-btn", ".btn"))
+    assert text["width"] > 250 and text["y"] + text["height"] <= button["y"] and close["y"] < button["y"]
+
+
 def test_a_program_cannot_reach_other_places(page):
     """Programs received from someone else must not send the student's files anywhere, nor change PyPAM."""
     output = page.run("""import js

@@ -11,7 +11,7 @@
         close.className = "header-btn";
         close.setAttribute("aria-label", "Fechar o aviso");
         close.onclick = () => { banner.hidden = true; localStorage.setItem(closed, "1"); };
-        banner.replaceChildren(message);
+        banner.replaceChildren(message, close);
         if (button) {
             const act = document.createElement("button");
             act.textContent = button;
@@ -19,7 +19,6 @@
             act.onclick = action;
             banner.append(act);
         }
-        banner.append(close);
         banner.hidden = false;
     }
 
