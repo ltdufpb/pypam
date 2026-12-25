@@ -4,7 +4,34 @@ const TERMINAL_SHOWN = 200000;      // characters
 let running = null;     // the program of the page, while the student is with it
 let lastRun = null;     // what the step-by-step view needs to repeat the execution
 const term = byId("terminal"), termInput = byId("term-input");
-const termText = document.createTextNode(""), cursor = document.createElement("span");
+const cursor = document.createElement("span");
+// What the terminal shows. Finished lines go to blocks that do not change anymore: with a single text, the browser
+// would arrange all of it again at each print, and games that print a lot would become slow.
+const TERMINAL_BLOCK = 4000;    // characters
+const termText = {
+    live: document.createTextNode(""), blocks: [], length: 0,       // length: of the blocks
+    get data() { return this.blocks.map((block) => block.textContent).join("") + this.live.data; },
+    clear() { this.live.data = ""; this.blocks = []; this.length = 0; },
+    append(text) {
+        this.live.appendData(text);
+        const end = this.live.length > TERMINAL_BLOCK ? this.live.data.lastIndexOf("\n") + 1 : 0;
+        if (end) {
+            const block = document.createElement("div");
+            block.textContent = this.live.data.slice(0, end);
+            this.live.deleteData(0, end);
+            this.live.before(block);
+            this.blocks.push(block);
+            this.length += end;
+        }
+        while (this.blocks.length && this.length + this.live.length > TERMINAL_SHOWN) {
+            const old = this.blocks.shift();
+            this.length -= old.textContent.length;
+            old.remove();
+        }
+        if (this.live.length > TERMINAL_SHOWN) this.live.deleteData(0, this.live.length - TERMINAL_SHOWN);
+    },
+    erase() { if (this.live.length) this.live.deleteData(this.live.length - 1, 1); },
+};
 cursor.className = "cursor";
 
 // Touching the terminal opens the keyboard
@@ -57,8 +84,8 @@ async function start() {
     leave();
     liveScreen.prepareSound();
     document.querySelectorAll(".run-name").forEach((label) => label.textContent = name);
-    termText.data = "";
-    term.replaceChildren(termText, cursor);
+    termText.clear();
+    term.replaceChildren(termText.live, cursor);
     clearPictures();
     byId("replay").disabled = true;
     discardReplay();
@@ -139,10 +166,9 @@ function write(text) {
         if (char === "\r") continue;
         if (char !== "\b" && char !== "\x7f") shownText += char;
         else if (shownText) shownText = shownText.slice(0, -1);
-        else if (termText.length) termText.deleteData(termText.length - 1, 1);
+        else termText.erase();
     }
-    termText.appendData(shownText);
-    if (termText.length > TERMINAL_SHOWN) termText.deleteData(0, termText.length - TERMINAL_SHOWN);
+    termText.append(shownText);
     term.scrollTop = term.scrollHeight;
 }
 

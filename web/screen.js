@@ -315,7 +315,7 @@ export function prepareSound() {
   try {
     audio ??= new AudioContext({ latencyHint: "interactive" });
     globalThis.engine.sampleRate = audio.sampleRate;
-    audio.resume();
+    audio.resume().catch(() => {});
   } catch { audio = null; }
 }
 async function startSound() {
@@ -327,7 +327,7 @@ async function startSound() {
     const { control, sound } = run.channel.buffers;
     player = new AudioWorkletNode(audio, "player", { outputChannelCount: [2], processorOptions: { control, sound, written: SOUND_WRITTEN, read: SOUND_READ } });
     player.connect(audio.destination);
-    audio.resume();
+    audio.resume().catch(() => {});
   } catch (error) { console.error("sound", error); }
 }
 function stopSound() {
@@ -336,6 +336,6 @@ function stopSound() {
   player = null;
   audio?.suspend();
 }
-canvas.addEventListener("pointerdown", () => { if (player && audio.state !== "running") audio.resume(); });
+canvas.addEventListener("pointerdown", () => { if (player && audio.state !== "running") audio.resume().catch(() => {}); });
 
 Object.assign(globalThis, { liveScreen: { open: openScreen, end: endScreen, close: closeScreen, message: screenMessage, has: hasScreen, prepareSound, focus: () => canvas.focus({ preventScroll: true }) } });

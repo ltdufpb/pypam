@@ -1,6 +1,6 @@
 """The whole page in a real browser, at the sizes of a phone and of a computer.
 
-BROWSER=firefox or BROWSER=webkit runs them in another one.
+BROWSER=firefox or BROWSER=webkit runs them in another one, and BROWSER_PATH says where it is.
 """
 
 import http.server
@@ -48,7 +48,8 @@ class Server:
 @pytest.fixture(scope="session")
 def browser():
     with sync_playwright() as playwright:
-        options = {"executable_path": "/usr/bin/chromium"} if KIND == "chromium" and Path("/usr/bin/chromium").exists() else {}
+        path = os.getenv("BROWSER_PATH") or (KIND == "chromium" and Path("/usr/bin/chromium").exists() and "/usr/bin/chromium")
+        options = {"executable_path": path} if path else {}
         made = getattr(playwright, KIND).launch(**options)
         yield made
         made.close()
@@ -183,6 +184,24 @@ def test_endless_output_does_not_freeze_the_page(page):
     page.click("#back")
     assert page.is_visible("#editor-view") and time.monotonic() - start < 3
     assert "ainda funciona" in page.run("print('ainda funciona')")
+
+
+def test_long_output_is_shown_whole(page):
+    code = "for i in range(3000): print(i, 'linha')\nfor i in range(100): print('.', end='', flush=True)\nprint(input('\\nfim? '))"
+    page.start(code)
+    page.until("termText.data.includes('fim?')")
+    page.keyboard.type("sim")
+    page.keyboard.press("Enter")
+    expected = "".join(f"{i} linha\n" for i in range(3000)) + "." * 100 + "\nfim? sim\nsim\n"
+    assert page.finish() == expected + "\n\n[Status: 0]"
+    # One row for each line: the blocks add none. The last ones are the dots, the question, the answer, two empty and the status.
+    row = page.evaluate("parseFloat(getComputedStyle(term).lineHeight)")
+    assert abs((page.evaluate("term.scrollHeight") - 40) / row - 3006) < 1.5
+    page.click("#back")
+    page.start("while True: print('x' * 79)")
+    page.until("termText.data.length > 150000")
+    time.sleep(1)
+    assert page.evaluate("termText.data.length") <= 200000
 
 
 def test_too_much_memory_and_recursion(page):
@@ -323,6 +342,21 @@ def test_a_game_on_a_phone(phone):
     assert "pulo" in phone.finish() and "fim True" in phone.output()
 
 
+def test_the_installation_notice_stays_in_the_editor(browser, server):
+    context = browser.new_context(user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/605.1.15", viewport={"width": 390, "height": 660})
+    page = Page(context.new_page(), server.address)
+    page.until("!byId('install').hidden", 10)
+    assert "Adicionar à Tela de Início" in page.inner_text("#install")
+    page.run("print(1)")
+    assert not page.is_visible("#install")
+    page.click("#back")
+    page.click("#install button")
+    page.reload()
+    page.wait_for_selector("#editor-view", state="visible")
+    assert not page.is_visible("#install") and not page.errors
+    context.close()
+
+
 def test_a_program_cannot_reach_other_places(page):
     """Programs received from someone else must not send the student's files anywhere, nor change PyPAM."""
     output = page.run("""import js
@@ -352,7 +386,6 @@ print('fim')""")
     assert page.files() == ["programa.py"] and not page.dialogs
 
 
-@pytest.mark.skipif(KIND == "webkit", reason="Playwright's WebKit does not keep service workers after closing")
 def test_without_internet(browser):
     server = Server()
     context = browser.new_context()
