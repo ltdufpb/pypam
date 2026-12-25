@@ -364,6 +364,13 @@ def test_buttons_of_a_game_with_letters(phone):
     phone.start(WALK)
     phone.until("document.querySelectorAll('#pad button').length === 4", 60)
     phone.until("termText.data.includes('pronto')")
+    # Far from the edges, where the phone takes the touches for itself
+    phone.click("#screen-full")
+    phone.until("document.body.classList.contains('full-screen')")
+    edges = "(() => { const all = [...document.querySelectorAll('#pad button')].map((one) => one.getBoundingClientRect()); return [Math.min(...all.map((one) => one.left)), innerWidth - Math.max(...all.map((one) => one.right)), innerHeight - Math.max(...all.map((one) => one.bottom))]; })()"
+    left, right, bottom = phone.evaluate(edges)
+    assert left >= 32 and right >= 32 and bottom >= 56
+    phone.click("#screen-full")
     button = phone.locator("#pad button[aria-label=KeyD]")      # shown as an arrow
     button.dispatch_event("pointerdown", {"pointerId": 1})
     button.dispatch_event("pointerup", {"pointerId": 1})

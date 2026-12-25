@@ -60,16 +60,20 @@
 .with-screen #pictures { flex-basis:25%; }
 .full-screen .app-header, .full-screen #terminal, .full-screen .footer, .full-screen #pictures { display:none; }
 #pad { display:flex;justify-content:space-between;align-items:flex-end;gap:16px;touch-action:none;user-select:none;-webkit-user-select:none; }
-#pad:not(:empty) { padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
-#pad button { border:0;border-radius:12px;background:#4a525b;color:#fff;font-size:20px;min-width:50px;height:50px;padding:0 10px;touch-action:none; }
+/* Phones take the touches near the edges of the screen for themselves: "back" at the sides, "home" at the bottom. */
+#pad:not(:empty) { padding:8px calc(32px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(32px + env(safe-area-inset-left)); }
+.full-screen #pad:not(:empty) { padding-bottom:calc(56px + env(safe-area-inset-bottom)); }
+#pad button { border:0;border-radius:12px;background:#4a525b;color:#fff;font-size:20px;min-width:50px;height:54px;padding:0 10px;touch-action:none;position:relative; }
+#pad button::after { content:"";position:absolute;inset:-3px; }  /* no dead space between the buttons */
 #pad .pad-word { font-size:14px; }
 #pad button.pressed { background:var(--primary); }
-.pad-directions { display:grid;grid-template-columns:repeat(3,52px);grid-template-areas:". up ." "left down right";gap:6px; }
+.pad-directions { display:grid;grid-template-columns:repeat(3,56px);grid-template-areas:". up ." "left down right";gap:6px; }
 .pad-directions button:nth-child(1) { grid-area:up } .pad-directions button:nth-child(2) { grid-area:left } .pad-directions button:nth-child(3) { grid-area:down } .pad-directions button:nth-child(4) { grid-area:right }
 .pad-others { display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:6px; }
 @media (orientation:landscape) and (max-height:520px) {
     #screen { position:relative; }
     #pad { position:absolute;left:0;right:0;bottom:0;pointer-events:none; }
+    .full-screen #pad:not(:empty) { padding-bottom:calc(32px + env(safe-area-inset-bottom)); }
     #pad button { pointer-events:auto;opacity:0.75; }
 }
 .status { color:var(--secondary-text);font-style:italic; }
