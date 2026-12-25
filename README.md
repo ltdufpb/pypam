@@ -41,9 +41,11 @@ Add the name to `PACKAGES` in `build.py`, if [Pyodide has it](https://pyodide.or
 | `python/figure_window.py` | figures of matplotlib |
 | `web/sw.js`, `install.js` | use without internet, and installation |
 | `serve.py`, `nginx/` | the same headers, for this computer and for the server |
+| `publish.sh`, `cert.sh` | publishing and HTTPS, on the server |
 
 ## ⚠️ What does not work
 
+- More than 1 GB of memory in a program, which then gets a `MemoryError`.
 - Threads and processes, games over the network, the camera, and 3D through OpenGL. Browsers do not allow them here.
 - The step-by-step view of pygame programs.
 - Some rarely used parts of tkinter. The error message says which one.
@@ -53,23 +55,7 @@ Add the name to `PACKAGES` in `build.py`, if [Pyodide has it](https://pyodide.or
 
 ## 🚀 Publishing
 
-PyPAM 2 needs **its own address**, such as `pypam2.example.com`. In the same address as PyPAM 1, a program could act as whoever is logged in there. It can be on the same server.
-
-1. Point the address to the server, and open ports 80 and 443.
-2. Put the site there, now and whenever there is a new version:
-   ```bash
-   make site
-   rsync -a --delete --delay-updates site/ username@<HOST>:pypam2-site/
-   ssh -t username@<HOST> 'sudo rsync -a --delete --delay-updates --chown=root:root --chmod=D755,F644 pypam2-site/ /var/www/pypam2/'
-   ```
-3. Only the first time, on the server, in a clone of this branch:
-   ```bash
-   cp cert.conf.example cert.conf
-   nano cert.conf                  # DOMAIN and EMAIL
-   sudo ./cert.sh install          # nginx, certificate and automatic renewal
-   ```
-
-HTTPS is not optional: without it, browsers do not allow shared memory nor the use without internet. `./cert.sh help` shows the other commands. The names of the files that it creates end in `pypam2`, so that they do not touch those of PyPAM 1.
+[INSTALL.md](INSTALL.md) explains how to install PyPAM 2 on a server with Debian 13, from scratch, and how to update it. Use a server without PyPAM 1.
 
 Students receive a new version the next time they open PyPAM 2 with internet, and it starts working at the opening after that. Only the files that changed are downloaded.
 
