@@ -1,7 +1,5 @@
 [Unit]
 Description=PyPAM 2
-After=network-online.target
-Wants=network-online.target
 
 [Service]
 Type=exec
@@ -11,22 +9,18 @@ TimeoutStopSec=5
 Restart=always
 RestartSec=2
 
-# No process is root. Its only privilege is to use the ports 80 and 443.
+# No process is root, and none has any privilege or network: it only answers in the socket /run/pypam2/http.sock.
 User=pypam2
 Group=pypam2
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=
 NoNewPrivileges=yes
-SocketBindAllow=tcp:80
-SocketBindAllow=tcp:443
-SocketBindDeny=any
-# systemd reads the certificate as root and hands over a copy, so the originals stay closed.
-LoadCredential=fullchain.pem:/etc/pypam2/fullchain.pem
-LoadCredential=privkey.pem:/etc/pypam2/privkey.pem
+PrivateNetwork=yes
+PrivateUsers=yes
+RestrictAddressFamilies=AF_UNIX
 
 # It writes only in /run/pypam2, sees no home, and cannot run any other program.
 RuntimeDirectory=pypam2
-RuntimeDirectoryMode=0700
+RuntimeDirectoryMode=0755
 UMask=0077
 ProtectSystem=strict
 ProtectHome=yes
@@ -44,7 +38,6 @@ ProtectKernelLogs=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
 
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
