@@ -68,8 +68,17 @@
 #pad .pad-word { font-size:14px; }
 #pad button.pressed { background:var(--primary); }
 .pad-directions { display:grid;grid-template-columns:repeat(3,56px);grid-template-areas:". up ." "left down right";gap:6px; }
-.pad-directions button:nth-child(1) { grid-area:up } .pad-directions button:nth-child(2) { grid-area:left } .pad-directions button:nth-child(3) { grid-area:down } .pad-directions button:nth-child(4) { grid-area:right }
-.pad-others { display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:6px; }
+.pad-sides { grid-template-columns:repeat(2,68px);grid-template-areas:"left right"; }
+.pad-others { display:flex;flex-direction:column;gap:6px;min-width:0; }
+.pad-row { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px; }
+#pad .pad-row button { width:56px;padding:0; }
+#pad .pad-row button[data-key=Space] { width:118px; }
+#pad .pad-row button:is([data-key=Escape],[data-key=Tab],[data-key=Backspace],[data-key=Enter]) { height:42px; }
+@media (max-width:389px) {      /* two columns also beside three arrows */
+    #pad { gap:12px; }
+    #pad .pad-row button { width:49px;min-width:0; }
+    #pad .pad-row button[data-key=Space] { width:104px; }
+}
 @media (orientation:landscape) and (max-height:520px) {
     #screen { position:relative; }
     #pad { position:absolute;left:0;right:0;bottom:0;pointer-events:none; }

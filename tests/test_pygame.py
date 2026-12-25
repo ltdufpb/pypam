@@ -158,3 +158,7 @@ def test_opengl_is_refused_with_an_explanation(run):
 def test_keys_for_the_buttons_of_phones(run):
     result = run("import pygame, jogador\npygame.display.set_mode((9, 9))\npygame.K_SPACE", files={"jogador.py": "import pygame\npygame.K_a, pygame.K_d  # pygame.K_LEFT"})
     assert {"type": "keys", "keys": ["SPACE", "a", "d"]} in result["messages"]
+    # A letter that does the same as an arrow needs no button. In a game for two, each one has its own.
+    result = run("import pygame\npygame.display.set_mode((9, 9))\nkeys = pygame.key.get_pressed()\nkeys[pygame.K_LEFT] or keys[pygame.K_a]\n0 in (pygame.K_RIGHT, pygame.K_d)\n"
+                 "keys[pygame.K_UP]\nkeys[pygame.K_w]")
+    assert {"type": "keys", "keys": ["LEFT", "RIGHT", "UP", "w"]} in result["messages"]

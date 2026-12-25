@@ -278,6 +278,7 @@ document.addEventListener("pointerlockchange", () => {
 const NAMED = { SPACE: [" ", "Space", "Espaço"], RETURN: ["Enter", "Enter", "Enter"], ESCAPE: ["Escape", "Escape", "Esc"], TAB: ["Tab", "Tab", "Tab"],
   LSHIFT: ["Shift", "ShiftLeft", "Shift"], RSHIFT: ["Shift", "ShiftRight", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"] };
 const ARROWS = [["ArrowUp", "ArrowUp", "↑"], ["ArrowLeft", "ArrowLeft", "←"], ["ArrowDown", "ArrowDown", "↓"], ["ArrowRight", "ArrowRight", "→"]];
+const MENU = ["ESCAPE", "TAB", "BACKSPACE", "RETURN"];
 const letter = (one) => [one.toLowerCase(), /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
 
 function showPad() {
@@ -288,20 +289,32 @@ function showPad() {
   directions.className = "pad-directions"; others.className = "pad-others";
   // Usually both do the same. A game with W, A, S and D and only some of the arrows needs all of them.
   const letters = wasd.filter((name) => used.has(name)).length, byLetters = letters >= 2 && letters > arrows.length;
-  if (arrows.length && !byLetters) directions.append(...ARROWS.map(padButton));
-  else if (byLetters) directions.append(...wasd.map((name, i) => padButton([...letter(name).slice(0, 2), ARROWS[i][2]])));
+  // Only the directions that the game uses. The letters may be shown as arrows.
+  const shown = byLetters ? wasd.map((name, i) => used.has(name) && [...letter(name).slice(0, 2), ARROWS[i][2]]) : ARROWS.map((arrow) => arrows.includes(arrow[0].slice(5).toUpperCase()) && arrow);
+  shown.forEach((one, i) => { if (one) { const button = padButton(one); button.style.gridArea = ["up", "left", "down", "right"][i]; directions.append(button); } });
+  if (!shown[0] && !shown[2]) directions.classList.add("pad-sides");
   const skip = new Set([...arrows, ...(byLetters || letters === 4 ? wasd : [])]);
-  if (byLetters) others.append(...ARROWS.filter(([name]) => arrows.includes(name.slice(5).toUpperCase())).map(padButton));
   const rest = [...used].filter((name) => !skip.has(name) && (NAMED[name] || /^[a-z0-9]$/.test(name)));
-  rest.sort((a, b) => !!NAMED[b] - !!NAMED[a]);
-  others.append(...rest.slice(0, 8).map((name) => padButton(NAMED[name] || letter(name))));
+  // From the top to the thumb: the keys of menus, the letters, and the ones of actions.
+  const menu = rest.filter((name) => MENU.includes(name)), actions = rest.filter((name) => NAMED[name] && !MENU.includes(name));
+  const plain = rest.filter((name) => !NAMED[name]).slice(0, 8);
+  const rows = [menu.map((name) => NAMED[name]), plain.map(letter), byLetters ? ARROWS.filter(([name]) => arrows.includes(name.slice(5).toUpperCase())) : [], actions.map((name) => NAMED[name])];
+  for (const row of rows) {
+    if (!row.length) continue;
+    const line = document.createElement("div");
+    line.className = "pad-row";
+    line.append(...row.map(padButton));
+    others.append(line);
+  }
   pad.append(directions, others);
   setTimeout(fit, 0);
 }
+
 function padButton([name, code, label]) {
   const button = document.createElement("button");
   button.textContent = label;
   button.setAttribute("aria-label", code);
+  button.dataset.key = code;
   button.className = `pad-${label.length > 1 ? "word" : "key"}`;
   const press = (type) => (event) => { event.preventDefault(); if (type === "keydown" || held.has(code)) key(type, { key: name, code }); button.classList.toggle("pressed", type === "keydown"); };
   button.addEventListener("pointerdown", (event) => { press("keydown")(event); try { button.setPointerCapture(event.pointerId); } catch {} });

@@ -66,12 +66,26 @@ def used_by(path):
 
 
 def keys_used(path):
-    """Names of the pygame keys in the program, for the buttons shown on phones."""
-    found = set()
+    """Names of the pygame keys in the program, for the buttons shown on phones.
+
+    A letter that does the same as an arrow, as in `keys[K_LEFT] or keys[K_a]` or `event.key in (K_LEFT, K_a)`, is left out."""
+    found, repeated = set(), set()
     for source in follow(path)[0].values():
         try:
-            names = {getattr(node, "attr", None) or getattr(node, "id", None) for node in ast.walk(ast.parse(source))}
+            tree = ast.parse(source)
         except (SyntaxError, ValueError, RecursionError, MemoryError):
             continue
-        found.update(name[2:] for name in names if isinstance(name, str) and name.startswith("K_"))
-    return sorted(found)
+        found |= key_names(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Tuple, ast.List, ast.Set)) or isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
+                together = key_names(node)
+                repeated |= {letter for letter, arrow in LETTERS.items() if {letter, arrow} <= together}
+    return sorted(found - repeated)
+
+
+LETTERS = {"w": "UP", "a": "LEFT", "s": "DOWN", "d": "RIGHT"}
+
+
+def key_names(tree):
+    names = (getattr(node, "attr", None) or getattr(node, "id", None) for node in ast.walk(tree))
+    return {name[2:] for name in names if isinstance(name, str) and name.startswith("K_")}

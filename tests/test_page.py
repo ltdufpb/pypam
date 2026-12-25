@@ -336,7 +336,7 @@ def test_a_game_on_a_phone(phone):
     if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
         pytest.skip("this browser does not imitate a phone")
     phone.start(GAME)
-    phone.until("document.querySelectorAll('#pad button').length === 5", 60)     # four arrows and the space bar
+    phone.until("document.querySelectorAll('#pad button').length === 2", 60)     # only the keys that it uses
     for name in ("Space", "ArrowRight"):
         button = phone.locator(f"#pad button[aria-label={name}]")
         button.dispatch_event("pointerdown", {"pointerId": 1})
@@ -379,6 +379,21 @@ def test_buttons_of_a_game_with_letters(phone):
     phone.click("#back")
     phone.start(WALK.replace("# if keys[pygame.K_LEFT]: old way", "keys[pygame.K_LEFT], keys[pygame.K_RIGHT]"))
     phone.until("document.querySelectorAll('#pad button').length === 6", 60)
+
+
+def test_order_of_the_buttons_of_a_game(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.set_viewport_size({"width": 360, "height": 740})
+    phone.start("import pygame\npygame.init(); pygame.display.set_mode((320, 200))\nkeys = pygame.key.get_pressed()\n"
+                "keys[pygame.K_LEFT] or keys[pygame.K_a]; keys[pygame.K_RIGHT] or keys[pygame.K_d]; keys[pygame.K_UP]\n"
+                "[keys[key] for key in (pygame.K_SPACE, pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_m, pygame.K_p)]\n"
+                "while pygame.event.wait().type != pygame.QUIT: pass")
+    phone.until("document.querySelectorAll('#pad button').length === 8", 60)     # neither A, D nor the arrow down
+    phone.wait_for_selector("#pad button", state="visible")
+    rows = phone.evaluate("""(() => { const rows = {}; for (const one of document.querySelectorAll('.pad-others button'))
+        (rows[Math.round(one.getBoundingClientRect().top)] ??= []).push(one.dataset.key); return Object.entries(rows).sort((a, b) => a[0] - b[0]).map((row) => row[1]); })()""")
+    assert rows == [["Escape", "Enter"], ["KeyM", "KeyP"], ["Space"]]
 
 
 def test_the_installation_notice_stays_in_the_editor(browser, server):
