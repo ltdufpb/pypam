@@ -1,0 +1,37 @@
+keys ('<KeyPress-a>', 'a') ('<KeyRelease>', 'a') ('b', 'b') ('<KeyRelease>', 'b') ('<Key>', 'c') ('<KeyRelease>', 'c') ('<Up>', 'Up') ('<KeyRelease>', 'Up') ('<Return>', 'Return') ('<KeyRelease>', 'Return') ('<space>', 'space') ('<KeyRelease>', 'space') ('<F5>', 'F5') ('<KeyRelease>', 'F5') ('<Key>', 'Escape') ('<KeyRelease>', 'Escape')
+modifiers ('<Control-a>', 'a') ('<Shift-Up>', 'Up') ('<Control-Shift-Up>', 'Up') ('<Key>', 'A') ('b', 'b')
+mouse ('<Button-1>', 1) ('<ButtonRelease-1>', 1) ('<Double-Button-1>', 1) ('<ButtonRelease-1>', 1) ('<Triple-1>', 1) ('<ButtonRelease-1>', 1) ('<Button>', 3) ('<Motion>', '') ('<B1-Motion>', '') ('<B3-Motion>', '') ('<Shift-Button-1>', 1)
+order first second window all
+break stop
+unbind window all
+virtual virtual
+configure (150, 100)
+destroy destroyed
+'Zad .' 5
+12 12
+77
+'axby\n' 1.4
+list (1,) (2,) (2,) (1,)
+button command
+5
+2
+check 5 2
+3
+b
+9 1 um checkbutton
+menu um
+[1, 2, 3]
+(-2, -2, 12, 12) (-4, -4, 14, 14) (4, 4, 21, 21) (5, 5, 20, 20) (3, 3, 22, 22) (-1, -1, 10, 10) 1.0 #000000 True
+13 20 52 .!label <tkinter.Label object .meu> meu 5
+TclError unknown option "-xx"
+TclError wrong # coordinates: expected an even number, got 1
+TclError bad geometry specifier "a"
+TclError bad text index "z.1"
+TclError bad event type or keysym "Foo"
+TclError bad relief "x": must be flat, groove, raised, ridge, solid, or sunken
+TclError wrong # coordinates: expected 0 or 4, got 3
+ValueError id must be a valid identifier returned from after or after_idle
+TclError expected floating-point number but got "x"
+TclError expected integer but got "x"
+TclError bad listbox index "q": must be active, anchor, end, @x,y, or a number
+TclError bad entry index "q"

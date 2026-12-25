@@ -24,18 +24,19 @@ class Target {
 // fastBlit: the compiled blit.wasm, or null in browsers that do not support it.
 export function installDom(channel, post, { size = { width: 1280, height: 720 }, fastBlit = null } = {}) {
   const { control } = channel;
-  let frames = null, pumping = false, soundNodes = [], waitedFrames = 0;
+  let frames = null, forWindows = true, pumping = false, soundNodes = [], waitedFrames = 0;
   const extra = [];  // Events for other parts: text typed in the terminal, clicks in turtle windows.
 
   // ---------------------------------------------------------------- The window
 
   const context = {
     createImageData(width, height) {
+      forWindows = false;
       frames = new FrameWriter(channel, width, height);
       post({ type: "screen", width, height, buffers: frames.buffers });
       return { width, height, get data() { return frames.data; } };
     },
-    putImageData() { frames.publish(); post.frame?.(); },
+    putImageData() { forWindows = false; frames.publish(); post.frame?.(); },
   };
   const page = new Target({ innerWidth: size.width, innerHeight: size.height, devicePixelRatio: 1, scrollX: 0, scrollY: 0 });
   const canvas = new Target({
@@ -155,6 +156,7 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
 
   function deliver(event) {
     const { type, ...rest } = event;
+    if (forWindows || type === "close") return extra.push(event);  // For tkinter and turtle, not for SDL.
     if (type === "keydown" || type === "keyup" || type === "keypress") { document.dispatch(type, rest); page.dispatch(type, rest); }
     else if (type === "lockchange") { document.pointerLockElement = rest.locked ? canvas : null; document.dispatch("pointerlockchange", {}); }
     else if (type === "mouseup") { page.dispatch(type, rest); document.dispatch(type, rest); canvas.dispatch(type, rest); }
@@ -249,5 +251,5 @@ export function installDom(channel, post, { size = { width: 1280, height: 720 },
     return measured.get(key);
   }
 
-  return { canvas, measure, pygame, pump, sleep, takeEvents: () => extra.splice(0) };
+  return { canvas, measure, pygame, useWindows() { forWindows = true; }, pump, sleep, takeEvents: () => extra.splice(0) };
 }

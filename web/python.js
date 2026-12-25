@@ -32,7 +32,11 @@ export class Python {
     }
     pyodide.registerJsModule("_page", {
       pump: dom.pump, sleep: dom.sleep,
-      post: (message) => post(JSON.parse(message)),
+      post: (text) => {
+        const message = JSON.parse(text);
+        if (message.type === "window") dom.useWindows();
+        post(message);
+      },
       send_file: (name, data) => { const copy = copyOf(data); post({ type: "file", name, data: copy }, [copy.buffer]); },
       send_picture: (data, kind) => { const copy = copyOf(data); post({ type: "picture", data: copy, kind }, [copy.buffer]); },
       events: () => { python.keepInput(); return JSON.stringify(python.others.splice(0)); },

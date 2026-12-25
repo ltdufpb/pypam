@@ -46,7 +46,7 @@ if (isMainThread) {
     else answer.messages.push({ ...message, buffers: undefined });
   });
   worker.on("error", (error) => { answer.output += `\n[worker] ${error.stack || error}`; finish("failure"); });
-  setTimeout(() => { answer.output += "\n[too slow]"; finish("timeout"); }, (request.seconds || 40) * 1000);
+  setTimeout(() => { answer.output += "\n[too slow]"; finish("timeout"); }, (request.seconds || 15) * 1000);
 } else {
   const { buffers, request } = workerData;
   const { Python } = await import("../web/python.js");

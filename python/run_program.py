@@ -90,11 +90,19 @@ def prepare_terminal():
     sys.__stdout__, sys.__stderr__, sys.__stdin__ = sys.stdout, sys.stderr, sys.stdin
 
 
+def show_windows():
+    """Before the program stops for a while, the page must have everything that it drew."""
+    window = sys.modules.get("tkinter")
+    if window and hasattr(window, "_flush"):
+        window._flush()
+
+
 def prepare_modules(files, name):
     def sleep(seconds, /):
         """Suspends the execution for a number of seconds, which may have decimals."""
         if seconds < 0:
             raise ValueError("sleep length must be non-negative")
+        show_windows()
         _page.sleep(float(seconds) * 1000)
         files.look()
     time.sleep = sleep
@@ -105,6 +113,8 @@ def prepare_modules(files, name):
         raise RuntimeError("O PyPAM 2 não executa threads (módulo threading).")
     threading.Thread.start = start
 
+    import pictures
+    pictures.install()
     import pygame_page
     pygame_page.install(_page, files.look, imports.keys_used(os.path.join(FOLDER, name)))
 
@@ -123,6 +133,7 @@ def run(request):
 
     def reported_input(prompt="", /):
         files.look()
+        show_windows()
         line = read(prompt)
         _page.post(json.dumps({"type": "input", "line": line}))
         return line
@@ -152,6 +163,7 @@ def run(request):
     if code != 143:
         code = execute(atexit._run_exitfuncs) or code
     try:
+        show_windows()
         sys.stdout.flush()
         files.send()
     except Stopped:

@@ -23,6 +23,9 @@ CORE = f"https://github.com/pyodide/pyodide/releases/download/{PYODIDE}/pyodide-
 CORE_SHA256 = "ff3e5f9d9bc8e98ff30b99515535fc24d375994f47a978c61975d653e162ca37"
 CORE_FILES = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip"]
 PACKAGE_ADDRESS = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE}/full/"
+# turtle is Python's own, over the tkinter of python/tkinter. Pyodide leaves it out because it has no tkinter.
+TURTLE = "https://raw.githubusercontent.com/python/cpython/v3.14.2/Lib/turtle.py"
+TURTLE_SHA256 = "6074e63c2aab6998418e55b0ebc74c8a64c2813a8c079e12a0fbee8ddf2c13c5"
 VISUALIZER = "https://github.com/ltdufpb/python-program-visualizer"
 
 HERE = Path(__file__).resolve().parent
@@ -97,6 +100,7 @@ def build():
     # Python's own part, in one file.
     visualizer = visualizer_folder()
     sources = {str(path.relative_to(HERE / "python")): path.read_text() for path in sorted((HERE / "python").rglob("*.py"))}
+    sources["turtle.py"] = download(TURTLE, "turtle.py", TURTLE_SHA256).read_text()
     for path in sorted((visualizer / "recorder").rglob("*")):
         if path.is_file() and path.suffix in (".py", ".json") and "__pycache__" not in path.parts:
             sources[f"recorder/{path.relative_to(visualizer / 'recorder')}"] = path.read_text()

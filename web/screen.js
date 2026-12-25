@@ -6,7 +6,7 @@ const byId = (id) => document.getElementById(id);
 const panel = byId("screen"), canvas = byId("screen-canvas"), pad = byId("pad"), hint = byId("screen-hint");
 const touchScreen = matchMedia("(pointer: coarse)").matches;
 
-let run = null, source = null, size = { width: 1, height: 1 }, wantLock = false, programKeys = [];
+let run = null, source = null, game = null, size = { width: 1, height: 1 }, wantLock = false, programKeys = [];
 const send = (event) => run && globalThis.engine.send(run, event);
 
 // ------------------------------------------------------------------ What is shown
@@ -24,7 +24,7 @@ export function endScreen() {
 
 export function closeScreen() {
   endScreen();
-  source = null; panel.hidden = true;
+  source = game = null; panel.hidden = true;
   setFull(false);
 }
 
@@ -62,7 +62,7 @@ function show() {
 export function screenMessage(message) {
   switch (message.type) {
     case "screen":
-      source = new FrameReader(run.channel, message.buffers, message.width, message.height);
+      source = game = new FrameReader(run.channel, message.buffers, message.width, message.height);
       canvas.width = message.width; canvas.height = message.height;
       open(message);
       return true;
@@ -82,7 +82,12 @@ export function screenMessage(message) {
   return false;
 }
 
-function closeWindow() { source = null; panel.hidden = true; pad.replaceChildren(); setFull(false); }
+// The last window of tkinter closed. A game that was behind it appears again.
+function closeWindow() {
+  source = game;
+  if (game) { canvas.width = game.image.width; canvas.height = game.image.height; return open({ width: canvas.width, height: canvas.height }); }
+  panel.hidden = true; pad.replaceChildren(); setFull(false);
+}
 
 export const hasScreen = () => !panel.hidden;
 
