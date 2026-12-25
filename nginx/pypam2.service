@@ -1,0 +1,62 @@
+[Unit]
+Description=PyPAM 2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/sbin/nginx -e stderr -c /etc/pypam2/nginx.conf -g "daemon off;"
+KillSignal=SIGQUIT
+TimeoutStopSec=5
+Restart=always
+RestartSec=2
+
+# No process is root. Its only privilege is to use the ports 80 and 443.
+User=pypam2
+Group=pypam2
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+SocketBindAllow=tcp:80
+SocketBindAllow=tcp:443
+SocketBindDeny=any
+# systemd reads the certificate as root and hands over a copy, so the originals stay closed.
+LoadCredential=fullchain.pem:/etc/pypam2/fullchain.pem
+LoadCredential=privkey.pem:/etc/pypam2/privkey.pem
+
+# It writes only in /run/pypam2, sees no home, and cannot run any other program.
+RuntimeDirectory=pypam2
+RuntimeDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+NoExecPaths=/
+ExecPaths=/usr/sbin/nginx /usr/lib
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# Without "connect", it answers requests but cannot start a connection to another place.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources connect
+SystemCallErrorNumber=EPERM
+MemoryMax=512M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

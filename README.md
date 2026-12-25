@@ -41,7 +41,7 @@ Add the name to `PACKAGES` in `build.py`, if [Pyodide has it](https://pyodide.or
 | `python/figure_window.py` | figures of matplotlib |
 | `web/sw.js`, `install.js` | use without internet, and installation |
 | `serve.py`, `nginx/` | the same headers, for this computer and for the server |
-| `publish.sh`, `cert.sh` | publishing and HTTPS, on the server |
+| `publish.sh` | installs and updates it on a server |
 
 ## ⚠️ What does not work
 
