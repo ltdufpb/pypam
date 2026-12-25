@@ -2,7 +2,6 @@
 
 import ast
 import os
-import re
 
 
 def read(path):
@@ -68,5 +67,11 @@ def used_by(path):
 
 def keys_used(path):
     """Names of the pygame keys in the program, for the buttons shown on phones."""
-    text = b"\n".join(follow(path)[0].values()).decode("utf-8", errors="replace")
-    return sorted(set(re.findall(r"\bK_(\w+)", text)))
+    found = set()
+    for source in follow(path)[0].values():
+        try:
+            names = {getattr(node, "attr", None) or getattr(node, "id", None) for node in ast.walk(ast.parse(source))}
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        found.update(name[2:] for name in names if isinstance(name, str) and name.startswith("K_"))
+    return sorted(found)

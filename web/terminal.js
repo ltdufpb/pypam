@@ -13,16 +13,18 @@ const termText = {
     get data() { return this.blocks.map((block) => block.textContent).join("") + this.live.data; },
     clear() { this.live.data = ""; this.blocks = []; this.length = 0; },
     append(text) {
-        this.live.appendData(text);
-        const end = this.live.length > TERMINAL_BLOCK ? this.live.data.lastIndexOf("\n") + 1 : 0;
-        if (end) {
+        let rest = this.live.data + text;
+        while (rest.length > TERMINAL_BLOCK) {      // a lot may arrive at once
+            const end = (rest.lastIndexOf("\n", TERMINAL_BLOCK) + 1) || (rest.indexOf("\n") + 1);
+            if (!end) break;
             const block = document.createElement("div");
-            block.textContent = this.live.data.slice(0, end);
-            this.live.deleteData(0, end);
+            block.textContent = rest.slice(0, end);
+            rest = rest.slice(end);
             this.live.before(block);
             this.blocks.push(block);
             this.length += end;
         }
+        this.live.data = rest;
         while (this.blocks.length && this.length + this.live.length > TERMINAL_SHOWN) {
             const old = this.blocks.shift();
             this.length -= old.textContent.length;

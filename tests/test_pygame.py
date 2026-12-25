@@ -156,5 +156,5 @@ def test_opengl_is_refused_with_an_explanation(run):
 
 
 def test_keys_for_the_buttons_of_phones(run):
-    result = run("import pygame, jogador\npygame.display.set_mode((9, 9))\npygame.K_SPACE", files={"jogador.py": "import pygame\npygame.K_a, pygame.K_d"})
+    result = run("import pygame, jogador\npygame.display.set_mode((9, 9))\npygame.K_SPACE", files={"jogador.py": "import pygame\npygame.K_a, pygame.K_d  # pygame.K_LEFT"})
     assert {"type": "keys", "keys": ["SPACE", "a", "d"]} in result["messages"]

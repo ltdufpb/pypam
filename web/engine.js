@@ -1,7 +1,7 @@
 // Runs programs in a worker. Keeps one ready while the student edits, so that programs start at once.
 import { INTERRUPT, SOUND_RATE, createChannel, readOutput, sendEvent } from "./channel.js";
 
-const END_TIME = 3000;  // Milliseconds that a stopped program has to save its files. Most end at once.
+const END_TIME = 10000;  // Milliseconds that a stopped program has to save its files. Most end at once.
 
 class Engine {
   constructor() {

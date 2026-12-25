@@ -174,7 +174,7 @@ def test_interrupting_and_leaving(page):
     page.start("open('b.txt', 'w').write('x')\nprint('começou')\nwhile True: pass")
     page.until("termText.data.includes('começou')")
     page.click("#back")
-    page.until("listFiles().then((files) => files.some((file) => file.name === 'b.txt'))", 5)
+    page.until("listFiles().then((files) => files.some((file) => file.name === 'b.txt'))", 10)
 
 
 def test_endless_output_does_not_freeze_the_page(page):
@@ -202,6 +202,10 @@ def test_long_output_is_shown_whole(page):
     page.until("termText.data.length > 150000")
     time.sleep(1)
     assert page.evaluate("termText.data.length") <= 200000
+    page.click("#back")
+    # When the page is busy, a lot arrives at once.
+    shown = page.evaluate("() => { termText.clear(); write(('x'.repeat(79) + '\\n').repeat(3000) + 'fim'); return termText.data; }")
+    assert 195000 < len(shown) <= 200000 and shown.endswith("x\nfim")
 
 
 def test_too_much_memory_and_recursion(page):
@@ -340,6 +344,34 @@ def test_a_game_on_a_phone(phone):
         button.dispatch_event("pointerup", {"pointerId": 1})
     phone.click("#screen-close")
     assert "pulo" in phone.finish() and "fim True" in phone.output()
+
+
+WALK = """import pygame
+pygame.init(); pygame.display.set_mode((320, 200)); print('pronto')
+while True:
+    event = pygame.event.wait()
+    keys = pygame.key.get_pressed()
+    # if keys[pygame.K_LEFT]: old way
+    if event.type == pygame.QUIT: break
+    if keys[pygame.K_w] or keys[pygame.K_a] or keys[pygame.K_s]: pass
+    if keys[pygame.K_d]: print('direita')
+print('fim')"""
+
+
+def test_buttons_of_a_game_with_letters(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.start(WALK)
+    phone.until("document.querySelectorAll('#pad button').length === 4", 60)
+    phone.until("termText.data.includes('pronto')")
+    button = phone.locator("#pad button[aria-label=KeyD]")      # shown as an arrow
+    button.dispatch_event("pointerdown", {"pointerId": 1})
+    button.dispatch_event("pointerup", {"pointerId": 1})
+    phone.until("termText.data.includes('direita')", 10)
+    # With two of the arrows for something else, there are buttons for all
+    phone.click("#back")
+    phone.start(WALK.replace("# if keys[pygame.K_LEFT]: old way", "keys[pygame.K_LEFT], keys[pygame.K_RIGHT]"))
+    phone.until("document.querySelectorAll('#pad button').length === 6", 60)
 
 
 def test_the_installation_notice_stays_in_the_editor(browser, server):

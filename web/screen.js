@@ -286,9 +286,12 @@ function showPad() {
   const used = new Set(programKeys), wasd = ["w", "a", "s", "d"], arrows = ["UP", "LEFT", "DOWN", "RIGHT"].filter((name) => used.has(name));
   const directions = document.createElement("div"), others = document.createElement("div");
   directions.className = "pad-directions"; others.className = "pad-others";
-  if (arrows.length) directions.append(...ARROWS.map(padButton));
-  else if (wasd.filter((name) => used.has(name)).length >= 2) directions.append(...wasd.map((name, i) => padButton([...letter(name).slice(0, 2), ARROWS[i][2]])));
-  const skip = new Set([...arrows, ...(arrows.length && wasd.every((name) => used.has(name)) ? wasd : []), ...(!arrows.length && directions.children.length ? wasd : [])]);
+  // Usually both do the same. A game with W, A, S and D and only some of the arrows needs all of them.
+  const letters = wasd.filter((name) => used.has(name)).length, byLetters = letters >= 2 && letters > arrows.length;
+  if (arrows.length && !byLetters) directions.append(...ARROWS.map(padButton));
+  else if (byLetters) directions.append(...wasd.map((name, i) => padButton([...letter(name).slice(0, 2), ARROWS[i][2]])));
+  const skip = new Set([...arrows, ...(byLetters || letters === 4 ? wasd : [])]);
+  if (byLetters) others.append(...ARROWS.filter(([name]) => arrows.includes(name.slice(5).toUpperCase())).map(padButton));
   const rest = [...used].filter((name) => !skip.has(name) && (NAMED[name] || /^[a-z0-9]$/.test(name)));
   rest.sort((a, b) => !!NAMED[b] - !!NAMED[a]);
   others.append(...rest.slice(0, 8).map((name) => padButton(NAMED[name] || letter(name))));

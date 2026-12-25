@@ -151,3 +151,10 @@ def test_stopping_saves_the_files(run):
 def test_an_endless_print_can_be_interrupted(run):
     result = run("while True: print('x' * 200)", [{"after": "xxx", "type": "\x03"}])
     assert result["code"] == 130 and result["output"].rstrip().endswith("KeyboardInterrupt")
+
+
+def test_memory_has_a_limit(run):
+    result = run("a = []\ntry:\n    while True: a.append(bytearray(10_000_000))\nexcept MemoryError:\n    size = len(a) * 10\n    del a\n    print(size)\n"
+                 "import numpy\nprint(numpy.ones(1000).sum())")
+    size, total = result["output"].split()
+    assert 700 < int(size) < 1074 and total == "1000.0"

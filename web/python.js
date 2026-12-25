@@ -9,6 +9,17 @@ const copyOf = (proxy) => {
   return copy;
 };
 
+// Without a limit, a program could take 4 GB, and phones close the page before that. With it, Python raises MemoryError.
+const MAX_MEMORY = 2 ** 30;
+
+function limitMemory(memory) {
+  const grow = memory.grow.bind(memory);
+  memory.grow = (pages) => {
+    if (memory.buffer.byteLength + pages * 65536 > MAX_MEMORY) throw new RangeError("the limit of a program");
+    return grow(pages);
+  };
+}
+
 export class Python {
   // files: address of Pyodide's folder. sources: the contents of python.json. hashSeed: decides the order of sets.
   static async load({ channel, post, loadPyodide, files, sources, fastBlit, size, hashSeed = 1 }) {
@@ -19,6 +30,7 @@ export class Python {
       env: { HOME: "/home/aluno", LANG: "pt_BR.UTF-8", MPLCONFIGDIR: "/tmp/matplotlib", PYTHONDONTWRITEBYTECODE: "1", PYTHONHASHSEED: String(hashSeed) },
     });
     Object.assign(python, { channel, post, dom, pyodide, input: [], ended: false });
+    limitMemory(pyodide._module.memory);
     pyodide.canvas.setCanvas2D(dom.canvas);
     pyodide.setInterruptBuffer(channel.control.subarray(INTERRUPT, INTERRUPT + 1));
     const write = (bytes) => { writeOutput(channel, bytes); return bytes.length; };
