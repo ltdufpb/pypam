@@ -7,8 +7,6 @@ const panel = byId("screen"), canvas = byId("screen-canvas"), pad = byId("pad"),
 const touchScreen = matchMedia("(pointer: coarse)").matches;
 
 let run = null, source = null, game = null, size = { width: 1, height: 1 }, wantLock = false, gameKeys = [], windowKeys = [], asking = false;
-// A phone on its side: the window fills the page, between the two halves of the keys.
-const sideways = matchMedia("(orientation: landscape) and (max-height: 520px) and (pointer: coarse)");
 const send = (event) => run && globalThis.engine.send(run, event);
 
 // ------------------------------------------------------------------ What is shown
@@ -295,111 +293,48 @@ document.addEventListener("pointerlockchange", () => {
 
 // ------------------------------------------------------------------ Buttons for phones, from the keys in the program
 
-const NAMED = { SPACE: [" ", "Space", "Espaço"], RETURN: ["Enter", "Enter", "Enter"], ESCAPE: ["Escape", "Escape", "Esc"], TAB: ["Tab", "Tab", "Tab"],
-  LSHIFT: ["Shift", "ShiftLeft", "Shift"], LCTRL: ["Control", "ControlLeft", "Ctrl"], BACKSPACE: ["Backspace", "Backspace", "⌫"],
-  UP: ["ArrowUp", "ArrowUp", "↑"], LEFT: ["ArrowLeft", "ArrowLeft", "←"], DOWN: ["ArrowDown", "ArrowDown", "↓"], RIGHT: ["ArrowRight", "ArrowRight", "→"],
-  PLUS: ["+", "Equal", "+"], MINUS: ["-", "Minus", "−"], EQUALS: ["=", "Equal", "="], COMMA: [",", "Comma", ","], PERIOD: [".", "Period", "."],
-  DELETE: ["Delete", "Delete", "Del"], PAGEUP: ["PageUp", "PageUp", "PgUp"], PAGEDOWN: ["PageDown", "PageDown", "PgDn"], HOME: ["Home", "Home", "Home"], END: ["End", "End", "End"] };
-for (const i of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]) NAMED[`F${i}`] = [`F${i}`, `F${i}`, `F${i}`];      // F11 is full screen, which has its button
-const SAME = { RSHIFT: "LSHIFT", RCTRL: "LCTRL", KP_ENTER: "RETURN", KP_PLUS: "PLUS", KP_MINUS: "MINUS" };
-const letter = (one) => [one, /\d/.test(one) ? `Digit${one}` : `Key${one.toUpperCase()}`, one.toUpperCase()];
-
-// The buttons are a keyboard split in two, one half for each thumb, with only the keys that the program uses, in their
-// usual places. The numbers, Esc and the less common ones are above.
-const LEFT = ["qwert", "asdfg", "zxcvb"], RIGHT = ["yuiop", "hjkl", "nm"];
-const ABOVE = ["ESCAPE", ..."1234567890", ...Object.keys(NAMED).filter((name) => /^F\d/.test(name)), "HOME", "END", "PAGEUP", "PAGEDOWN", "MINUS", "PLUS", "EQUALS", "COMMA", "PERIOD", "DELETE", "BACKSPACE"];
-const some = (row) => row.some(Boolean);
-const inRows = (list, width) => Array.from({ length: Math.ceil(list.length / width) }, (_, i) => list.slice(i * width, (i + 1) * width));
+// The buttons are a keyboard split in two, one half for each thumb, with only the keys that the program uses. The place in
+// the text is the column: 2 is above W, S and X. Other keys, such as the arrows, have no button.
+const LEFT = ["12345", "qwert", "asdfg", "zxcv"], RIGHT = ["67890", "yuiop", "hjkl", "bnm"];
 
 function showPad() {
   if (pad.childElementCount) releaseKeys();     // the button that is being pressed is about to disappear
   pad.replaceChildren();
   const used = new Map();     // "a" and "A" are one button
   for (const name of source instanceof Drawing ? windowKeys : gameKeys) {
-    const place = SAME[name] || (name.length === 1 ? name.toLowerCase() : name);
-    if (used.get(place) !== place) used.set(place, SAME[name] || name);
+    const place = name.toLowerCase();
+    if (/^[a-z\d]$/.test(place) && used.get(place) !== place) used.set(place, name);
   }
   if (!touchScreen || !run || !used.size) return;
-  const has = (name) => used.get(name) || false, arrows = some(["UP", "LEFT", "DOWN", "RIGHT"].map(has)), above = ABOVE.map(has).filter(Boolean);
-
-  // Letters of the left half, one below the other as in the keyboard, without the columns that nobody uses.
-  const columns = [0, 1, 2, 3, 4].filter((i) => LEFT.some((row) => has(row[i])));
-  const letters = LEFT.map((row) => columns.map((i) => has(row[i])));
-  const space = has("SPACE"), last = arrows || !columns.length ? space : false;     // without arrows, the other thumb is free for it
-  const right = rightHalf(has, space && !last);
-  const [left, top] = sideways.matches ? [tallHalf(has, letters.filter(some), above, last), []] : [wideHalf(has, letters, last), above];
-
-  if (top.length) {
-    const line = document.createElement("div"), places = top.length > 8 ? Math.ceil(top.length / 2) : top.length;
-    line.className = "pad-top";
-    line.style.gridTemplateColumns = `repeat(${places}, minmax(0, 64px))`;
-    line.append(...top.map(keyButton));
-    pad.append(line);
-  }
-  const halves = [half("pad-left", left), half("pad-right", right)], count = halves.reduce((sum, one) => sum + Number(one.dataset.columns), 0);
-  pad.append(...halves);
-  pad.style.setProperty("--keys", count);
-  pad.style.setProperty("--rows", Math.max(left.length, right.length));
-  pad.classList.toggle("pad-tight", count > 6);
+  const halves = [half("pad-left", LEFT, used), half("pad-right", RIGHT, used)], columns = halves.map((one) => one.columns);
+  pad.append(...halves.map((one) => one.element));
+  pad.style.setProperty("--keys", columns[0] + columns[1]);
+  pad.style.setProperty("--widest", Math.max(...columns));
+  pad.style.setProperty("--rows", Math.max(...halves.map((one) => one.rows)));
+  pad.classList.toggle("pad-tight", columns[0] + columns[1] > 6);
   setTimeout(fit, 0);
 }
-sideways.addEventListener("change", showPad);
 
-// The left half of an upright phone: Tab, Shift and Ctrl beside the letters, and the space bar below.
-function wideHalf(has, letters, space) {
-  const shift = has("LSHIFT"), side = [has("TAB"), false, shift, has("LCTRL")];
-  if (shift && !some(letters[2])) [side[1], side[2]] = [shift, false];
-  const rows = [...letters, []].map((row, i) => [...(some(side) ? [side[i]] : []), ...row]);
-  if (space) rows[3] = [...(some(side) ? [side[3]] : []), space];
-  return rows.filter(some);
-}
-
-// The left half of a phone on its side: everything above or below the letters, as narrow as its height allows.
-function tallHalf(has, letters, above, space) {
-  const low = [has("LSHIFT"), has("LCTRL"), space].filter(Boolean), first = [...above, has("TAB")].filter(Boolean);
-  const most = Math.floor((innerHeight - 64) / 46);
-  for (let width = Math.max(1, letters[0]?.length || 0); ; width++) {
-    const rows = [...inRows(first, width), ...letters, ...inRows(low, width)];
-    if (rows.length <= most || width >= 5) return rows;
-  }
-}
-
-function rightHalf(has, space) {
-  const rows = [[...RIGHT[0]].map(has).filter(Boolean), [...RIGHT[1], "RETURN"].map(has).filter(Boolean)], low = [...RIGHT[2]].map(has).filter(Boolean);
-  if (rows[0].length + rows[1].length <= 3) rows.splice(0, 2, rows.flat());
-  const across = has("LEFT") || has("RIGHT"), along = has("UP") || has("DOWN");
-  if (across && along) rows.push([low[0], has("UP"), low[1]], [has("LEFT"), has("DOWN"), has("RIGHT")]);
-  else if (across) rows.push(low, [has("LEFT"), has("RIGHT")]);
-  else if (along) rows.push([...low, has("UP")], [has("DOWN")]);
-  else rows.push(low, space ? ["SPACE"] : []);
-  return rows.filter(some);
-}
-
-// Each row is a list of names, with nothing in the empty places. The right half is aligned to the right, and the space bar
-// takes the rest of its row.
-function half(name, rows) {
-  const element = document.createElement("div"), alone = rows.some((row) => row.length === 1 && row[0] === "SPACE");
-  const count = Math.max(0, alone && !sideways.matches ? 2 : 0, ...rows.map((row) => row.length));
+// One side of the keyboard, without its rows and columns that nobody uses, whatever the other side has.
+function half(name, places, used) {
+  const element = document.createElement("div"), rows = places.filter((row) => [...row].some((one) => used.has(one)));
+  const columns = [0, 1, 2, 3, 4].filter((x) => rows.some((row) => used.has(row[x])));
   element.className = name;
-  element.dataset.columns = count;
-  element.style.gridTemplateColumns = `repeat(${count}, var(--key))`;
-  rows.forEach((row, y) => row.forEach((key, x) => {
-    if (!key) return;
-    const button = keyButton(key), start = key !== "SPACE" && name === "pad-right" ? count - row.length : 0;
+  element.style.gridTemplateColumns = `repeat(${columns.length}, var(--key))`;
+  rows.forEach((row, y) => columns.forEach((x, column) => {
+    if (!used.has(row[x])) return;
+    const button = padButton(used.get(row[x]));
     button.style.gridRow = y + 1;
-    button.style.gridColumn = key === "SPACE" ? `${x + 1} / -1` : x + start + 1;
+    button.style.gridColumn = column + 1;
     element.append(button);
   }));
-  return element;
+  return { element, rows: rows.length, columns: columns.length };
 }
 
-const keyButton = (name) => padButton(NAMED[name] || letter(name));
-
-function padButton([name, code, label]) {
-  const button = document.createElement("button");
+function padButton(name) {
+  const button = document.createElement("button"), label = name.toUpperCase(), code = /\d/.test(name) ? `Digit${name}` : `Key${label}`;
   button.textContent = label;
   button.setAttribute("aria-label", code);
-  button.className = `pad-${label.length > 1 ? "word" : "key"}`;
   const press = (type) => (event) => { event.preventDefault(); if (type === "keydown" || held.has(code)) key(type, { key: name, code }); button.classList.toggle("pressed", type === "keydown"); };
   button.addEventListener("pointerdown", (event) => { press("keydown")(event); try { button.setPointerCapture(event.pointerId); } catch {} });
   for (const type of ["pointerup", "pointercancel"]) button.addEventListener(type, press("keyup"));

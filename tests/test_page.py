@@ -335,15 +335,21 @@ def test_a_game(page):
 def test_a_game_on_a_phone(phone):
     if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
         pytest.skip("this browser does not imitate a phone")
-    phone.start(GAME)
+    phone.start(GAME.replace("K_SPACE", "K_j").replace("K_RIGHT", "K_d"))
     phone.until("document.querySelectorAll('#pad button').length === 2", 60)     # only the keys that it uses
-    for name in ("Space", "ArrowRight"):
+    for name in ("KeyJ", "KeyD"):
         button = phone.locator(f"#pad button[aria-label={name}]")
         button.dispatch_event("pointerdown", {"pointerId": 1})
         time.sleep(0.5)
         button.dispatch_event("pointerup", {"pointerId": 1})
     phone.click("#screen-close")
     assert "pulo" in phone.finish() and "fim True" in phone.output()
+    # Only letters and digits have buttons.
+    phone.click("#back")
+    phone.start(GAME)
+    phone.until("liveScreen.has()", 60)
+    time.sleep(0.5)
+    assert phone.evaluate("byId('pad').childElementCount") == 0
 
 
 WALK = """import pygame
@@ -375,10 +381,10 @@ def test_buttons_of_a_game_with_letters(phone):
     button.dispatch_event("pointerdown", {"pointerId": 1})
     button.dispatch_event("pointerup", {"pointerId": 1})
     phone.until("termText.data.includes('direita')", 10)
-    # W, A, S and D, and two of the arrows for something else
+    # The arrows have no buttons.
     phone.click("#back")
     phone.start(WALK.replace("# if keys[pygame.K_LEFT]: old way", "keys[pygame.K_LEFT], keys[pygame.K_RIGHT]"))
-    phone.until("document.querySelectorAll('#pad button').length === 6", 60)
+    phone.until("document.querySelectorAll('#pad button').length === 4", 60)
 
 
 MANY_KEYS = """import pygame
@@ -396,13 +402,61 @@ def test_a_game_with_many_keys_on_a_phone(phone):
     phone.set_viewport_size({"width": 360, "height": 740})
     phone.start(MANY_KEYS)
     phone.wait_for_selector("#pad button", state="visible", timeout=60000)
-    rows = phone.evaluate("""(() => { const rows = {}; for (const one of document.querySelectorAll('#pad button')) {
-        const {left, top} = one.getBoundingClientRect(); (rows[Math.round(top)] ??= []).push([left, one.getAttribute('aria-label')]); }
-        return Object.entries(rows).sort((a, b) => a[0] - b[0]).map((row) => row[1].sort((a, b) => a[0] - b[0]).map((one) => one[1])); })()""")
-    # As in a keyboard. W and S do the same as arrows, but A and D do not, so all four are shown.
-    assert rows == [["Escape", "Digit1", "Digit2", "Digit3", "Digit4"], ["Tab", "KeyW", "KeyE", "Enter"],
-                    ["ShiftLeft", "KeyA", "KeyS", "KeyD", "KeyM", "ArrowUp"], ["ControlLeft", "Space", "ArrowLeft", "ArrowDown", "ArrowRight"]]
+    keys = phone.evaluate(KEYS)
+    assert rows(keys, "left") == ["1234", "WE", "ASD"] and rows(keys, "right") == ["M"]
+    assert keys["2"]["x"] == keys["W"]["x"] == keys["S"]["x"] and keys["M"]["y"] == keys["S"]["y"]
     assert phone.evaluate("byId('pad').offsetHeight") < 300
+
+
+KEYS = """Object.fromEntries([...document.querySelectorAll('#pad button')].map((one) => { const {x, y, width, height} = one.getBoundingClientRect();
+    return [one.textContent, {x, y, width, height, side: one.parentElement.className.replace('pad-', '')}]; }))"""
+
+
+def rows(keys, side):
+    """The text of each row of one half, as seen on the page."""
+    found = {}
+    for name, key in sorted(keys.items(), key=lambda one: one[1]["x"]):
+        if key["side"] == side:
+            found[key["y"]] = found.get(key["y"], "") + name
+    return [found[y] for y in sorted(found)]
+
+
+def game_with(letters):
+    return f"import pygame\npygame.init(); pygame.display.set_mode((320, 200))\n{', '.join('pygame.K_' + one for one in letters)}\nwhile pygame.event.wait().type != pygame.QUIT: pass"
+
+
+ALL_KEYS = game_with("1234567890qwertyuiopasdfghjklzxcvbnm")
+
+
+def test_each_half_of_the_keys_has_its_own_rows(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.start(game_with("7wasd"))
+    phone.wait_for_selector("#pad button", state="visible", timeout=60000)
+    keys = phone.evaluate(KEYS)
+    # The 7 does not bring an empty row to the left half.
+    assert rows(keys, "left") == ["W", "ASD"] and rows(keys, "right") == ["7"] and keys["7"]["y"] == keys["S"]["y"]
+    assert phone.evaluate("document.querySelector('.pad-left').offsetHeight") < 2 * 54 + 10
+
+
+def test_all_the_keys_on_a_phone(phone):
+    if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
+        pytest.skip("this browser does not imitate a phone")
+    phone.set_viewport_size({"width": 360, "height": 740})
+    phone.start(ALL_KEYS)
+    phone.wait_for_selector("#pad button", state="visible", timeout=60000)
+    for width, height, edge in ((360, 740, 24), (800, 360, 28)):
+        phone.set_viewport_size({"width": width, "height": height})
+        time.sleep(0.5)
+        keys = phone.evaluate(KEYS)
+        assert rows(keys, "left") == ["12345", "QWERT", "ASDFG", "ZXCV"] and rows(keys, "right") == ["67890", "YUIOP", "HJKL", "BNM"]
+        for column in ("1QAZ", "2WSX", "3EDC", "4RFV", "5TG", "6YHB", "7UJN", "8IKM", "9OL", "0P"):
+            assert len({round(keys[one]["x"], 1) for one in column}) == 1, column
+        for row in ("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"):
+            assert len({round(keys[one]["y"], 1) for one in row}) == 1
+            assert all(keys[a]["x"] + keys[a]["width"] < keys[b]["x"] for a, b in zip(row, row[1:]))
+        now = phone.evaluate(PLACES)
+        assert now["over"] == 0 and min(now["left"], now["right"]) >= edge - 0.1 and min(key["width"] for key in keys.values()) > 25, now
 
 
 PLACES = """(() => { const game = byId('screen-canvas').getBoundingClientRect(), keys = [...document.querySelectorAll('#pad button')].map((one) => one.getBoundingClientRect());
@@ -420,7 +474,7 @@ def test_a_phone_on_its_side(phone):
     upright = phone.evaluate(PLACES)
     for width, larger in ((740, 1.2), (800, 1.5)):
         phone.set_viewport_size({"width": width, "height": 360})
-        phone.until("byId('terminal').offsetHeight === 0 && document.querySelectorAll('.pad-top').length === 0")
+        phone.until("byId('terminal').offsetHeight === 0")
         time.sleep(0.3)
         now = phone.evaluate(PLACES)
         assert now["over"] == 0 and now["area"] > larger * upright["area"], (now, upright)     # the keys never cover the game
@@ -431,7 +485,7 @@ def test_a_phone_on_its_side(phone):
     phone.evaluate("typedLine.type('Ana\\n')")
     phone.until("byId('terminal').offsetHeight === 0 && termText.data.includes('Ana')")
     phone.set_viewport_size({"width": 360, "height": 800})
-    phone.until("byId('terminal').offsetHeight > 0 && document.querySelectorAll('.pad-top').length === 1")
+    phone.until("byId('terminal').offsetHeight > 0")
     phone.set_viewport_size({"width": 800, "height": 360})
     phone.click("#screen-close")
     phone.finish()
@@ -456,12 +510,11 @@ def test_buttons_of_matplotlib(phone):
     if not phone.evaluate("matchMedia('(pointer: coarse)').matches"):
         pytest.skip("this browser does not imitate a phone")
     phone.start(FIGURE)
-    phone.until("document.querySelectorAll('#pad button').length === 3", 90)
-    for name in ("ArrowLeft", "KeyR"):
-        button = phone.locator(f"#pad button[aria-label={name}]")
-        button.dispatch_event("pointerdown", {"pointerId": 1})
-        button.dispatch_event("pointerup", {"pointerId": 1})
-    phone.until("termText.data.includes('tecla left') && termText.data.includes('tecla r')", 20)
+    phone.until("document.querySelectorAll('#pad button').length === 1", 90)
+    button = phone.locator("#pad button[aria-label=KeyR]")
+    button.dispatch_event("pointerdown", {"pointerId": 1})
+    button.dispatch_event("pointerup", {"pointerId": 1})
+    phone.until("termText.data.includes('tecla r')", 20)
     # The buttons hide while the keyboard of the phone is open, and the next program does not inherit them.
     phone.click("#screen-keyboard")
     phone.until("byId('pad').offsetHeight === 0")

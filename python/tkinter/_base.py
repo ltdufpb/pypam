@@ -236,18 +236,6 @@ SYMBOLS = {" ": "space", "!": "exclam", '"': "quotedbl", "#": "numbersign", "$":
 CHARS = {"Return": "\r", "BackSpace": "\x08", "Tab": "\t", "Escape": "\x1b", "Delete": "\x7f"}
 
 
-BUTTONS = {"Up": "UP", "Down": "DOWN", "Left": "LEFT", "Right": "RIGHT", "space": "SPACE", "Return": "RETURN", "Escape": "ESCAPE", "Tab": "TAB",
-           "BackSpace": "BACKSPACE", "Delete": "DELETE", "Prior": "PAGEUP", "Next": "PAGEDOWN", "Home": "HOME", "End": "END", "Shift_L": "LSHIFT",
-           "Shift_R": "LSHIFT", "Control_L": "LCTRL", "Control_R": "LCTRL", "plus": "PLUS", "minus": "MINUS", "equal": "EQUALS", "comma": "COMMA", "period": "PERIOD"}
-
-
-def key_name(keysym):
-    """The name of the button of a key, or None."""
-    if len(keysym) == 1 and keysym.isascii() and keysym.isalnum() or re.fullmatch(r"F\d+", keysym):
-        return keysym
-    return BUTTONS.get(keysym)
-
-
 def parse_sequence(sequence):
     """Turns "<Control-Double-Button-1>" into (kind, detail, modifiers, times), one for each event of the sequence."""
     if not isinstance(sequence, str):
@@ -656,7 +644,7 @@ class App:
             _page.post(json.dumps({"type": "cursor", "cursor": cursor}))
 
     def used_keys(self):
-        """The keys that the program reacts to: the ones of its bindings, or, when a function receives all, the ones found in its code."""
+        """The letters and digits that the program reacts to, for the buttons shown on phones: the ones of its bindings, or, when a function receives all, the ones found in its code."""
         found, any_key = set(), False
         queue, every = list(self.windows), [self.bindings_all, *self.bindings_class.values()]
         while queue:
@@ -668,10 +656,11 @@ class App:
                 kind, detail, modifiers, _ = sequence[-1]
                 if kind in ("KeyPress", "KeyRelease") and not modifiers & ~1:
                     any_key |= detail is None
-                    found.add(key_name(detail) if detail else None)
+                    if detail and len(detail) == 1 and detail.isascii() and detail.isalnum():
+                        found.add(detail)
         if any_key:
             found.update(getattr(sys.modules.get("pictures"), "compared_keys", ()))
-        return sorted(found - {None})
+        return sorted(found)
 
     def nothing_can_happen(self):
         """Whether the windows only show something: no functions, timers or widgets to use. Then the main loop ends, and the picture stays."""

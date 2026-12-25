@@ -59,37 +59,29 @@
 .with-screen #terminal { flex:0 0 18%;padding:10px 14px; }
 .with-screen #pictures { flex-basis:25%; }
 .full-screen .app-header, .full-screen #terminal, .full-screen .footer, .full-screen #pictures { display:none; }
-#pad { --side:32px;--key:min(56px,calc((100vw - 2 * var(--side) - 6px * var(--keys) - 6px) / var(--keys)));display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:end;gap:10px 12px;touch-action:none;user-select:none;-webkit-user-select:none; }
-#pad.pad-tight { --side:24px; }
+#pad { --side:32px;--gap:6px;--key:min(56px,calc((100vw - 2 * var(--side) - var(--gap) * var(--keys) - 6px) / var(--keys)));display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:end;gap:10px 12px;touch-action:none;user-select:none;-webkit-user-select:none; }
+#pad.pad-tight { --side:24px;--gap:4px; }
 /* Phones take the touches near the edges of the screen for themselves: "back" at the sides, "home" at the bottom. */
 #pad:not(:empty) { padding:8px calc(var(--side) + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(var(--side) + env(safe-area-inset-left)); }
 .full-screen #pad:not(:empty) { padding-bottom:calc(56px + env(safe-area-inset-bottom)); }
-#pad button { border:0;border-radius:12px;background:#4a525b;color:#fff;font-size:20px;min-width:50px;height:54px;padding:0 10px;touch-action:none;position:relative; }
-#pad button::after { content:"";position:absolute;inset:-3px; }  /* no dead space between the buttons */
-#pad .pad-word { font-size:14px; }
+#pad button { border:0;border-radius:12px;background:#4a525b;color:#fff;font-size:20px;min-width:0;height:54px;padding:0;touch-action:none;position:relative; }
+#pad button::after { content:"";position:absolute;inset:calc(var(--gap) / -2); }  /* no dead space between the buttons */
 #pad button.pressed { background:var(--primary); }
-.pad-left, .pad-right { display:grid;gap:6px; }
-.pad-left button, .pad-right button { min-width:0 !important;padding:0 !important; }
+.pad-left, .pad-right { display:grid;gap:6px var(--gap); }
 .pad-right { justify-self:end;grid-column:2; }
-.pad-top { grid-column:1 / -1;display:grid;gap:6px; }
-#pad .pad-top button { min-width:0;height:42px;padding:0;font-size:16px; }
-#pad .pad-top button.pad-word, .pad-tight .pad-word { font-size:13px; }
 #pad.pad-low button { height:44px; }
-#pad.pad-low .pad-top button { height:36px; }
 #screen-input:focus ~ #pad { display:none; }  /* the keyboard of the phone is open */
-/* A phone on its side: the window between the two halves of the keys, which never cover it. The same condition is in screen.js. */
+/* A phone on its side: the window between the two halves of the keys, which never cover it. */
 @media (orientation:landscape) and (max-height:520px) and (pointer:coarse) {
     .playing .app-header, .playing #terminal, .playing .footer, .playing #pictures { display:none; }
     #screen:not([hidden]) { display:grid;grid-template:auto minmax(0,1fr) / auto minmax(0,1fr) auto; }
     #screen-bar { grid-area:1 / 1 / 2 / -1; }
     #screen-area { grid-area:2 / 2;align-self:stretch; }
-    #pad, .full-screen #pad { display:contents;--key:42px; }
+    #pad, .full-screen #pad { display:contents;--gap:4px;--key:min(42px,calc((30vw - 36px) / var(--widest) - var(--gap))); }
     #pad .pad-left, #pad .pad-right { align-self:end;gap:4px;touch-action:none;user-select:none;-webkit-user-select:none; }
     #pad .pad-left:not(:empty) { grid-area:2 / 1;padding:4px 8px calc(20px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left)); }
     #pad .pad-right:not(:empty) { grid-area:2 / 3;padding:4px calc(28px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) 8px; }
     #pad .pad-left button, #pad .pad-right button { height:min(42px, calc((100dvh - 60px - env(safe-area-inset-bottom)) / var(--rows) - 4px));border-radius:10px;font-size:17px; }
-    #pad .pad-left .pad-word, #pad .pad-right .pad-word { font-size:12px; }
-    #pad button::after { inset:-2px; }
 }
 .status { color:var(--secondary-text);font-style:italic; }
 #folder-path { display:flex;align-items:center;gap:8px;font-size:14px;color:var(--secondary-text); }

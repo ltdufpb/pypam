@@ -66,28 +66,19 @@ def used_by(path):
 
 
 def keys_used(path):
-    """Names of the pygame keys in the program, for the buttons shown on phones.
-
-    A letter that does the same as an arrow, as in `keys[K_LEFT] or keys[K_a]` or `event.key in (K_LEFT, K_a)`, is left out,
-    if all of them do."""
-    found, repeated = set(), set()
+    """The letters and digits among the pygame keys in the program, for the buttons shown on phones. Other keys have no button."""
+    found = set()
     for source in follow(path)[0].values():
         try:
             tree = ast.parse(source)
         except (SyntaxError, ValueError, RecursionError, MemoryError):
             continue
         found |= key_names(tree) | key_ranges(tree)
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Tuple, ast.List, ast.Set)) or isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
-                together = key_names(node)
-                if len(together & set(LETTERS.values())) != 1:      # a list of all the keys, for example
-                    continue
-                repeated |= {letter for letter, arrow in LETTERS.items() if {letter, arrow} <= together}
-    # When only some of them repeat, as in a game that walks with W and S and turns with the arrows, all are shown.
-    return sorted(found - repeated if repeated == found & set(LETTERS) else found)
+    return sorted(filter(has_button, found))
 
 
-LETTERS = {"w": "UP", "a": "LEFT", "s": "DOWN", "d": "RIGHT"}
+def has_button(name):
+    return len(name) == 1 and name.isascii() and name.isalnum()
 
 
 def key_names(tree):
@@ -120,25 +111,10 @@ def between(low, high):
 
 # ---------------------------------------------------------------------- Keys of matplotlib and tkinter
 
-# Their names in the events of matplotlib and tkinter, and the ones of the buttons.
-KEYS = {**{name: name.upper() for name in ("up", "down", "left", "right", "space", "return", "escape", "tab", "backspace", "delete", "pageup", "pagedown", "home",
-                                           "end", "plus", "minus", *(f"f{number}" for number in range(1, 13)))},
-        " ": "SPACE", "enter": "RETURN", "\r": "RETURN", "\n": "RETURN", "\x1b": "ESCAPE", "\t": "TAB", "\x08": "BACKSPACE", "\x7f": "DELETE", "prior": "PAGEUP",
-        "next": "PAGEDOWN", "shift": "LSHIFT", "shift_l": "LSHIFT", "shift_r": "LSHIFT", "control": "LCTRL", "control_l": "LCTRL", "control_r": "LCTRL",
-        "+": "PLUS", "-": "MINUS", "=": "EQUALS", "equal": "EQUALS", ",": "COMMA", "comma": "COMMA", ".": "PERIOD", "period": "PERIOD"}
-
-
-def key_name(text):
-    """The name of the button for a key, or None."""
-    if len(text) == 1 and text.isascii() and text.isalnum():
-        return text
-    return KEYS.get(text.lower())
-
-
 def compared_keys(path):
-    """Names of the keys that functions of matplotlib and tkinter look for in their events, as in `event.key == "left"`.
+    """The letters and digits that functions of matplotlib and tkinter look for in their events, as in `event.key == "r"`.
 
-    A text such as "left" or "r" is also an alignment or a color, so only the ones that meet the key of an event count."""
+    A text such as "r" is also a color, so only the ones that meet the key of an event count."""
     trees = []
     for source in follow(path)[0].values():
         if b".key" in source or b".char" in source:
@@ -146,7 +122,7 @@ def compared_keys(path):
                 trees.append(ast.parse(source))
             except (SyntaxError, ValueError, RecursionError, MemoryError):
                 continue
-    return sorted({name for name in map(key_name, _Compared(trees).texts()) if name}) if trees else []
+    return sorted(filter(has_button, _Compared(trees).texts())) if trees else []
 
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)

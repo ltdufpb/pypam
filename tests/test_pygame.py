@@ -157,12 +157,12 @@ def test_opengl_is_refused_with_an_explanation(run):
 
 def test_keys_for_the_buttons_of_phones(run):
     result = run("import pygame, jogador\npygame.display.set_mode((9, 9))\npygame.K_SPACE", files={"jogador.py": "import pygame\npygame.K_a, pygame.K_d  # pygame.K_LEFT"})
-    assert {"type": "keys", "keys": ["SPACE", "a", "d"]} in result["messages"]
-    # Letters that do the same as the arrows need no buttons, unless one of them does something else.
+    assert {"type": "keys", "keys": ["a", "d"]} in result["messages"]
+    # Only letters and digits have buttons, so the letters that do the same as the arrows are needed.
     start = "import pygame\npygame.display.set_mode((9, 9))\nkeys = pygame.key.get_pressed()\nkeys[pygame.K_LEFT] or keys[pygame.K_a]\n0 in (pygame.K_RIGHT, pygame.K_d)\n"
-    for more, expected in (("", ["LEFT", "RIGHT"]), ("keys[pygame.K_UP]\nkeys[pygame.K_w]", ["LEFT", "RIGHT", "UP", "a", "d", "w"])):
+    for more, expected in (("", ["a", "d"]), ("keys[pygame.K_UP]\nkeys[pygame.K_w]", ["a", "d", "w"])):
         assert {"type": "keys", "keys": expected} in run(start + more)["messages"]
-    result = run("import pygame\npygame.display.set_mode((9, 9))\nALL = [pygame.K_LEFT, pygame.K_RIGHT, pygame.K_a, pygame.K_d]")
-    assert {"type": "keys", "keys": ["LEFT", "RIGHT", "a", "d"]} in result["messages"]
+    result = run("import pygame\npygame.display.set_mode((9, 9))\npygame.K_LEFT, pygame.K_SPACE, pygame.K_F1")
+    assert {"type": "keys", "keys": []} in result["messages"]
     result = run("import pygame\npygame.display.set_mode((9, 9))\nkey = pygame.K_2\nprint(pygame.K_1 <= key <= pygame.K_4)")
     assert {"type": "keys", "keys": ["1", "2", "3", "4"]} in result["messages"]
